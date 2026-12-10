@@ -136,7 +136,7 @@ tasks.withType<Javadoc>().configureEach {
 // ============================================================
 tasks.register<Copy>("distLinuxCopyJARs") {
     dependsOn("jar")
-    from(configurations.runtimeClasspath)
+    from(tasks.jar, configurations.runtimeClasspath)
     destinationDir = file("build/linux-dist/OculusJJ/lib")
 }
 
