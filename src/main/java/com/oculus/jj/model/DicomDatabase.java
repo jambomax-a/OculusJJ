@@ -1464,20 +1464,27 @@ public class DicomDatabase {
     private final java.util.concurrent.atomic.AtomicInteger sessionFilesSeen = new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicInteger sessionFilesExtracted = new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.concurrent.atomic.AtomicInteger sessionImagesAdded = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicInteger sessionDuplicatesSkipped = new java.util.concurrent.atomic.AtomicInteger();
 
     public void resetImportSessionStats() {
         sessionFilesSeen.set(0);
         sessionFilesExtracted.set(0);
         sessionImagesAdded.set(0);
+        sessionDuplicatesSkipped.set(0);
         lastExtractError = "";
         lastSaveError = "";
+    }
+
+    public int getSessionDuplicatesSkipped() {
+        return sessionDuplicatesSkipped.get();
     }
 
     public String getImportSessionStats(String studyUID) {
         DicomStudy st = studyUID != null ? getStudyByUID(studyUID) : null;
         int seriesCnt = (st != null && st.getSeries() != null) ? st.getSeries().size() : -1;
-        return String.format("seen=%d, ext=%d, added=%d, series=%d%s%s",
-                sessionFilesSeen.get(), sessionFilesExtracted.get(), sessionImagesAdded.get(), seriesCnt,
+        return String.format("seen=%d, ext=%d, added=%d, dupSkipped=%d, series=%d%s%s",
+                sessionFilesSeen.get(), sessionFilesExtracted.get(), sessionImagesAdded.get(),
+                sessionDuplicatesSkipped.get(), seriesCnt,
                 (lastExtractError != null && !lastExtractError.isEmpty()) ? ", extErr=" + lastExtractError : "",
                 (lastSaveError != null && !lastSaveError.isEmpty()) ? ", saveErr=" + lastSaveError : "");
     }
@@ -2980,6 +2987,21 @@ public class DicomDatabase {
                 // HOROS-20240407準拠: BOOL inParseExistingObject = rereadExistingItems; (1832行目)
                 boolean inParseExistingObject = rereadExistingItems;
 
+                // 既存DBに同一SOPInstanceUIDが既に存在する場合は重複登録をスキップ
+                String candidateSopUID = (String) curDict.get("SOPUID");
+                if ((candidateSopUID == null || candidateSopUID.isBlank()) && newFile != null) {
+                    String hash = computeFileSha256Prefix(new java.io.File(newFile));
+                    if (hash != null) {
+                        candidateSopUID = "NOUID-" + hash;
+                        curDict.put("SOPUID", candidateSopUID);
+                    }
+                }
+                if (!inParseExistingObject && candidateSopUID != null && !candidateSopUID.isBlank()
+                        && containsImageBySopInstanceUID(candidateSopUID)) {
+                    sessionDuplicatesSkipped.incrementAndGet();
+                    continue;
+                }
+
                 // HOROS-20240407準拠: NSString *SOPClassUID = [curDict
                 // objectForKey:@"SOPClassUID"]; (1834行目)
                 String sopClassUID = (String) curDict.get("SOPClassUID");
@@ -2987,6 +3009,9 @@ public class DicomDatabase {
                 // HOROS-20240407準拠: 辞書からStudy/Series/Imageを作成（1902-4271行目）
                 // まず、Studyを検索または作成
                 String studyID = (String) curDict.get("studyID");
+                if (studyID == null || studyID.isBlank()) {
+                    studyID = "noStudyID";
+                }
                 String patientUID = (String) curDict.get("patientUID");
 
                 // HOROS-20240407準拠: Study検索（1904-1969行目）
@@ -3445,13 +3470,15 @@ public class DicomDatabase {
         }
 
         // HOROS-20240407準拠: データベースに保存（ファイル追加時はAlbum再保存は不要）
-        boolean saved = save(touchedStudies, false);
-        lastImportDiagnostic = String.format("extracted=%d/%d, saved=%s%s",
-                dicomFilesArray.size(), dicomFilesArray.size(), saved,
+        boolean saved = touchedStudies.isEmpty() || save(touchedStudies, false);
+        lastImportDiagnostic = String.format("extracted=%d/%d, dupSkipped=%d, saved=%s%s",
+                dicomFilesArray.size(), dicomFilesArray.size(), sessionDuplicatesSkipped.get(), saved,
                 (!saved && lastSaveError != null && !lastSaveError.isEmpty()) ? " (" + lastSaveError + ")" : "");
 
         // HOROS-20240407準拠: データベース変更を通知
-        notifyDatabaseChanged();
+        if (!touchedStudies.isEmpty()) {
+            notifyDatabaseChanged();
+        }
 
         // HOROS-20240407準拠: 返却配列を返す
         if (returnArray) {
@@ -3739,8 +3766,13 @@ public class DicomDatabase {
 
         // HOROS-20240407準拠: SOPUID (1721行目) = SOPInstanceUID
         String sopInstanceUID = attrs.getString(0x00080018); // SOPInstanceUID
-        if (sopInstanceUID != null) {
-            dict.put("SOPUID", sopInstanceUID);
+        if (sopInstanceUID != null && !sopInstanceUID.isBlank()) {
+            dict.put("SOPUID", sopInstanceUID.trim());
+        } else if (file != null) {
+            String hash = computeFileSha256Prefix(file);
+            if (hash != null) {
+                dict.put("SOPUID", "NOUID-" + hash);
+            }
         }
 
         // HOROS-20240407準拠: imageID (1722行目) = InstanceNumber
@@ -4390,6 +4422,8 @@ public class DicomDatabase {
 
             List<String> sortedFiles = new java.util.ArrayList<>(filesInput);
             sortedFiles.sort(String::compareTo);
+            java.util.Set<String> batchSeenKeys = new java.util.HashSet<>();
+            int skippedDuplicates = 0;
 
             // HOROS-20240407準拠: for( int i = 0; i < [filesInput count];) (2621行目)
             int i = 0;
@@ -4442,16 +4476,24 @@ public class DicomDatabase {
                             // HOROS-20240407準拠: NSString *srcPath = [filesInput objectAtIndex: i], *dstPath
                             // = nil; (2645行目)
                             String srcPath = sortedFiles.get(i);
+                            java.io.File srcFile = new java.io.File(srcPath);
+                            if (!srcFile.exists() || !srcFile.isFile()) {
+                                continue;
+                            }
+
+                            // インポート前の重複チェック（既存DB・同一バッチ内の重複はコピー/再登録しない）
+                            if (isDuplicateForImport(srcFile, batchSeenKeys)) {
+                                skippedDuplicates++;
+                                sessionDuplicatesSkipped.incrementAndGet();
+                                continue;
+                            }
 
                             // HOROS-20240407準拠: if( copyFiles) (2647行目)
                             if (copyFiles) {
-                                java.io.File file = new java.io.File(srcPath);
-                                if (file.exists() && file.isFile()) {
-                                    try {
-                                        copiedFiles.add(copyImportedFile(srcPath));
-                                    } catch (Exception ex) {
-                                        logger.warn("Failed to copy imported file into database: {}", srcPath, ex);
-                                    }
+                                try {
+                                    copiedFiles.add(copyImportedFile(srcPath));
+                                } catch (Exception ex) {
+                                    logger.warn("Failed to copy imported file into database: {}", srcPath, ex);
                                 }
                             } else {
                                 // HOROS-20240407準拠: copyFiles=falseの場合 (2703-2730行目)
@@ -4528,7 +4570,7 @@ public class DicomDatabase {
 
                                     // // finalCopiedFiles.size());
                                     final List<Object> finalObjects = idatabase.addFilesAtPaths(finalCopiedFiles, true,
-                                            onlyDICOM, true, false, true, true);
+                                            onlyDICOM, false, false, true, true);
                                     if (finalObjects != null && !finalObjects.isEmpty()) {
                                         routeImportedImages(finalObjects);
                                     }
@@ -4676,6 +4718,107 @@ public class DicomDatabase {
 
         } catch (Exception e) {
             // エラーは無視するか、適切にログ出力を行う（コンソールへの直接出力は避ける）
+        }
+    }
+
+    public boolean isDuplicateForImport(java.io.File file, java.util.Set<String> batchSeenKeys) {
+        if (file == null || !file.isFile()) {
+            return false;
+        }
+        String key = extractImportDedupeKey(file);
+        if (key == null || key.isEmpty()) {
+            return false;
+        }
+        if (batchSeenKeys != null && !batchSeenKeys.add(key)) {
+            return true;
+        }
+        if (key.startsWith("SOP:")) {
+            String sopUid = key.substring(4);
+            return containsImageBySopInstanceUID(sopUid);
+        }
+        if (key.startsWith("NOUID-")) {
+            return containsImageBySopInstanceUID(key);
+        }
+        return false;
+    }
+
+    public boolean containsImageBySopInstanceUID(String sopInstanceUID) {
+        if (sopInstanceUID == null || sopInstanceUID.isBlank()) {
+            return false;
+        }
+        String target = sopInstanceUID.trim();
+        synchronized (studies) {
+            for (DicomStudy s : studies) {
+                if (s == null || s.isDistant()) {
+                    continue;
+                }
+                java.util.Set<DicomSeries> seriesSet = s.getSeries();
+                if (seriesSet == null) {
+                    continue;
+                }
+                for (DicomSeries ser : seriesSet) {
+                    if (ser == null) {
+                        continue;
+                    }
+                    java.util.Set<DicomImage> imgs = ser.getImages();
+                    if (imgs != null) {
+                        for (DicomImage img : imgs) {
+                            if (img != null && target.equals(img.getSopInstanceUID())) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (sqliteConnection != null) {
+            try (PreparedStatement pstmt = sqliteConnection.prepareStatement(
+                    "SELECT 1 FROM Image WHERE sopInstanceUID = ? LIMIT 1")) {
+                pstmt.setString(1, target);
+                try (ResultSet rs = pstmt.executeQuery()) {
+                    if (rs.next()) {
+                        return true;
+                    }
+                }
+            } catch (SQLException ex) {
+                logger.debug("Duplicate SOPInstanceUID lookup failed", ex);
+            }
+        }
+        return false;
+    }
+
+    private static String extractImportDedupeKey(java.io.File file) {
+        try (org.dcm4che3.io.DicomInputStream dis = new org.dcm4che3.io.DicomInputStream(file)) {
+            org.dcm4che3.data.Attributes attrs = dis.readDataset(-1, org.dcm4che3.data.Tag.PixelData);
+            String sopUid = attrs != null ? attrs.getString(org.dcm4che3.data.Tag.SOPInstanceUID) : null;
+            if (sopUid != null && !sopUid.trim().isEmpty()) {
+                return "SOP:" + sopUid.trim();
+            }
+        } catch (Exception ignored) {
+            // 非DICOMファイルやSOPInstanceUID欠落時は内容ハッシュでフォールバック判定
+        }
+        String hash = computeFileSha256Prefix(file);
+        return hash != null ? "NOUID-" + hash : null;
+    }
+
+    private static String computeFileSha256Prefix(java.io.File file) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[8192];
+            try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+                int read;
+                while ((read = in.read(buf)) > 0) {
+                    md.update(buf, 0, read);
+                }
+            }
+            byte[] digest = md.digest();
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) {
+                sb.append(String.format(java.util.Locale.ROOT, "%02x", digest[i]));
+            }
+            return sb.toString();
+        } catch (Exception ex) {
+            return null;
         }
     }
 
