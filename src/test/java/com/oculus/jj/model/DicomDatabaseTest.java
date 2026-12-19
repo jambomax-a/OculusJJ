@@ -90,6 +90,62 @@ class DicomDatabaseTest {
         assertTrue(db.isDuplicateForImport(noUid1.toFile(), batchSeen));
     }
 
+    @Test
+    void copyFilesThreadUsesHorosNumberedSubfolderAndResolvesCompletePath(@TempDir Path tempDir) throws Exception {
+        Path dbDir = tempDir.resolve("db_horos");
+        Files.createDirectories(dbDir);
+        DicomDatabase db = DicomDatabase.databaseAtPath(dbDir.toString());
+
+        Path src = tempDir.resolve("original_name.dcm");
+        writeMinimalDicom(src, "1.2.840.10008.1.2.3.300", "1.2.840.10008.1.2.3.301", "1.2.840.10008.1.2.3.302");
+
+        Map<String, Object> opts = new HashMap<>();
+        opts.put("filesInput", List.of(src.toString()));
+        opts.put("copyFiles", true);
+        opts.put("onlyDICOM", true);
+        db.copyFilesThread(opts);
+
+        Path expectedFile = dbDir.resolve("DATABASE.noindex").resolve("10000").resolve("1.dcm");
+        assertTrue(Files.isRegularFile(expectedFile));
+        assertFalse(Files.exists(dbDir.resolve("DATABASE.noindex").resolve("Imported")));
+
+        DicomImage image = db.findImageByUIDs(
+                "1.2.840.10008.1.2.3.300", "1.2.840.10008.1.2.3.301", "1.2.840.10008.1.2.3.302");
+        assertEquals("1.dcm", image.path());
+        String resolved = DicomImage.completePathForLocalPath(image.path(), dbDir.toString());
+        assertEquals(expectedFile.toAbsolutePath().toString(), resolved);
+        assertTrue(Files.isRegularFile(Path.of(resolved)));
+    }
+
+    @Test
+    void importFilesFromIncomingDirUsesHorosNumberedSubfolderAndSkipsDuplicates(@TempDir Path tempDir) throws Exception {
+        Path dbDir = tempDir.resolve("db_incoming");
+        Files.createDirectories(dbDir);
+        DicomDatabase db = DicomDatabase.databaseAtPath(dbDir.toString());
+
+        Path incomingDir = Path.of(db.incomingDirPath());
+        Files.createDirectories(incomingDir);
+        Path incoming1 = incomingDir.resolve("1.2.840.10008.99.10");
+        writeMinimalDicom(incoming1, "1.2.840.10008.1.2.3.400", "1.2.840.10008.1.2.3.401", "1.2.840.10008.1.2.3.402");
+
+        db.resetImportSessionStats();
+        int imported = db.importFilesFromIncomingDir(false, 0);
+        assertEquals(1, imported);
+
+        Path expectedFile = dbDir.resolve("DATABASE.noindex").resolve("10000").resolve("1.dcm");
+        assertTrue(Files.isRegularFile(expectedFile));
+        assertFalse(Files.exists(incoming1));
+
+        // 同一SOPInstanceUIDを再度INCOMINGに置いても連番ファイルが増えずスキップされること
+        Path incomingDup = incomingDir.resolve("1.2.840.10008.99.10.dup");
+        Files.copy(expectedFile, incomingDup);
+        int importedDup = db.importFilesFromIncomingDir(false, 0);
+        assertEquals(0, importedDup);
+        assertEquals(1, db.getSessionDuplicatesSkipped());
+        assertFalse(Files.exists(incomingDup));
+        assertFalse(Files.exists(dbDir.resolve("DATABASE.noindex").resolve("10000").resolve("2.dcm")));
+    }
+
     private static void writeMinimalDicom(Path target, String studyUid, String seriesUid, String sopUid)
             throws Exception {
         Attributes attrs = new Attributes();
