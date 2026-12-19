@@ -1,5 +1,6 @@
 package com.oculus.jj.model;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -144,6 +145,31 @@ class DicomDatabaseTest {
         assertEquals(1, db.getSessionDuplicatesSkipped());
         assertFalse(Files.exists(incomingDup));
         assertFalse(Files.exists(dbDir.resolve("DATABASE.noindex").resolve("10000").resolve("2.dcm")));
+    }
+
+    @Test
+    void seriesThumbnailPersistsAcrossReload(@TempDir Path tempDir) throws Exception {
+        Path dbDir = tempDir.resolve("db_thumb");
+        Files.createDirectories(dbDir);
+        DicomDatabase db = DicomDatabase.databaseAtPath(dbDir.toString());
+
+        Path dcm = tempDir.resolve("thumb_sample.dcm");
+        String studyUid = "1.2.840.10008.1.2.3.500";
+        String seriesUid = "1.2.840.10008.1.2.3.501";
+        String sopUid = "1.2.840.10008.1.2.3.502";
+        writeMinimalDicom(dcm, studyUid, seriesUid, sopUid);
+        db.addFilesAtPaths(List.of(dcm.toString()), false, true, false, false, true, true);
+
+        byte[] sampleThumbnail = new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x01, 0x02, 0x03 };
+        assertTrue(db.updateSeriesThumbnail(seriesUid, sampleThumbnail));
+
+        // 別インスタンスで再読み込みしても thumbnail が保持されていること
+        DicomDatabase reloaded = DicomDatabase.databaseAtPath(dbDir.toString());
+        List<DicomStudy> studies = reloaded.getStudies();
+        assertEquals(1, studies.size());
+        reloaded.loadSeriesForStudyIfNeeded(studies.get(0));
+        DicomSeries reloadedSeries = studies.get(0).getSeriesByUID(seriesUid);
+        assertArrayEquals(sampleThumbnail, reloadedSeries.getThumbnail());
     }
 
     private static void writeMinimalDicom(Path target, String studyUid, String seriesUid, String sopUid)

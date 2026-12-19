@@ -604,6 +604,7 @@ public class DicomDatabase {
                             seriesSOPClassUID TEXT,
                             windowLevel REAL,
                             windowWidth REAL,
+                            thumbnail BLOB,
                             FOREIGN KEY (studyId) REFERENCES Study(id)
                         )
                     """);
@@ -749,6 +750,20 @@ public class DicomDatabase {
             if (!hasSourceNodeColumn) {
                 try (Statement stmt = sqliteConnection.createStatement()) {
                     stmt.execute("ALTER TABLE Study ADD COLUMN sourceNodeName TEXT");
+                }
+            }
+
+            boolean hasSeriesThumbnailColumn = false;
+            try (ResultSet rs = sqliteConnection.getMetaData().getColumns(null, null, "Series", "thumbnail")) {
+                hasSeriesThumbnailColumn = rs.next();
+            }
+            if (!hasSeriesThumbnailColumn) {
+                try (Statement stmt = sqliteConnection.createStatement()) {
+                    stmt.execute("ALTER TABLE Series ADD COLUMN thumbnail BLOB");
+                } catch (SQLException e) {
+                    if (e.getMessage() == null || !e.getMessage().contains("duplicate column name")) {
+                        logger.debug("Failed to add Series.thumbnail column", e);
+                    }
                 }
             }
         } catch (Exception e) {
@@ -1746,15 +1761,15 @@ public class DicomDatabase {
             sql = """
                         INSERT OR REPLACE INTO Series
                         (id, seriesInstanceUID, studyId, name, seriesDescription, modality, date, dateAdded,
-                         numberOfImages, seriesNumber, seriesSOPClassUID, windowLevel, windowWidth)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         numberOfImages, seriesNumber, seriesSOPClassUID, windowLevel, windowWidth, thumbnail)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """;
         } else {
             sql = """
                         INSERT OR REPLACE INTO Series
                         (seriesInstanceUID, studyId, name, seriesDescription, modality, date, dateAdded,
-                         numberOfImages, seriesNumber, seriesSOPClassUID, windowLevel, windowWidth)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         numberOfImages, seriesNumber, seriesSOPClassUID, windowLevel, windowWidth, thumbnail)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """;
         }
 
@@ -1775,6 +1790,7 @@ public class DicomDatabase {
             pstmt.setString(idx++, series.getSeriesSOPClassUID());
             pstmt.setFloat(idx++, series.getWindowLevel() != null ? series.getWindowLevel().floatValue() : 0);
             pstmt.setFloat(idx++, series.getWindowWidth() != null ? series.getWindowWidth().floatValue() : 0);
+            pstmt.setBytes(idx++, series.getThumbnail());
 
             pstmt.executeUpdate();
 
@@ -1804,6 +1820,25 @@ public class DicomDatabase {
             }
         }
         return -1;
+    }
+
+    /**
+     * シリーズのサムネイルJPEGバイト列をSQLiteに単体更新する（フルsaveを走らせない軽量更新）
+     */
+    public synchronized boolean updateSeriesThumbnail(String seriesInstanceUID, byte[] thumbnail) {
+        if (sqliteConnection == null || seriesInstanceUID == null || seriesInstanceUID.isBlank()
+                || thumbnail == null || thumbnail.length == 0) {
+            return false;
+        }
+        String sql = "UPDATE Series SET thumbnail = ? WHERE seriesInstanceUID = ?";
+        try (PreparedStatement pstmt = sqliteConnection.prepareStatement(sql)) {
+            pstmt.setBytes(1, thumbnail);
+            pstmt.setString(2, seriesInstanceUID);
+            return pstmt.executeUpdate() > 0;
+        } catch (SQLException ex) {
+            logger.debug("Failed to update series thumbnail for {}", seriesInstanceUID, ex);
+            return false;
+        }
     }
 
     /**
