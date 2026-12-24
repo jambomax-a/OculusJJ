@@ -158,38 +158,27 @@ public class ViewerController extends JFrame {
                                         } else if (keyCode == java.awt.event.KeyEvent.VK_1) {
                                             // Horos: '1' is Brain (WL: 40, WW: 80)
                                             if (view.getCurDCM() != null) {
-                                                view.getCurDCM().setWindowLevelWidth(40, 80);
-                                                view.sendSyncMessageWLWW(40, 80);
-                                                view.repaint();
+                                                view.setWLWW(40, 80, true, "brain");
                                             }
                                         } else if (keyCode == java.awt.event.KeyEvent.VK_2) {
                                             // Horos: '2' is Bone (WL: 300, WW: 1500)
                                             if (view.getCurDCM() != null) {
-                                                view.getCurDCM().setWindowLevelWidth(300, 1500);
-                                                view.sendSyncMessageWLWW(300, 1500);
-                                                view.repaint();
+                                                view.setWLWW(300, 1500, true, "bone");
                                             }
                                         } else if (keyCode == java.awt.event.KeyEvent.VK_3) {
                                             // Horos: '3' is Lung (WL: -600, WW: 1500)
                                             if (view.getCurDCM() != null) {
-                                                view.getCurDCM().setWindowLevelWidth(-600, 1500);
-                                                view.sendSyncMessageWLWW(-600, 1500);
-                                                view.repaint();
+                                                view.setWLWW(-600, 1500, true, "pulmonary");
                                             }
                                         } else if (keyCode == java.awt.event.KeyEvent.VK_4) {
                                             // Horos: '4' is Soft Tissue (WL: 40, WW: 400)
                                             if (view.getCurDCM() != null) {
-                                                view.getCurDCM().setWindowLevelWidth(40, 400);
-                                                view.sendSyncMessageWLWW(40, 400);
-                                                view.repaint();
+                                                view.setWLWW(40, 400, true, "soft_tissue");
                                             }
                                         } else if (keyCode == java.awt.event.KeyEvent.VK_5) {
                                             // Horos: '5' is Reset
                                             if (view.getCurDCM() != null) {
-                                                view.getCurDCM().resetWLWW();
-                                                view.sendSyncMessageWLWW(view.getCurDCM().getWindowLevel(),
-                                                        view.getCurDCM().getWindowWidth());
-                                                view.repaint();
+                                                view.resetWLWW();
                                             }
                                         } else if (keyCode == java.awt.event.KeyEvent.VK_W) {
                                             DCMView.currentTool = DCMView.ToolMode.tWLWW;
@@ -528,6 +517,16 @@ public class ViewerController extends JFrame {
                 DicomPix pix = flat.get(i);
                 if (pix != null && pix.getBufferedImageNoLoad() == null) {
                     pix.loadImage();
+                    if (imageView != null && imageView.shouldCopySettingsInSeries()
+                            && imageView.hasCustomWLWW()
+                            && Float.isFinite(imageView.getCurWL())
+                            && imageView.getCurWW() > 0) {
+                        float targetWL = imageView.getCurWL();
+                        float targetWW = imageView.getCurWW();
+                        if (pix.getWindowLevel() != targetWL || pix.getWindowWidth() != targetWW) {
+                            pix.setWindowLevelWidth(targetWL, targetWW);
+                        }
+                    }
                 }
             }
 

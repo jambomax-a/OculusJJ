@@ -8428,15 +8428,19 @@ public class BrowserController extends JFrame {
         // HOROS-20240407準拠: MainMenu.xib 831行目
         javax.swing.JCheckBoxMenuItem dontPropagateWLWWItem = new javax.swing.JCheckBoxMenuItem(
                 "Don't Propagate WL&WW Between Series");
-        dontPropagateWLWWItem.setSelected(false);
+        dontPropagateWLWWItem.setSelected(DCMView.dontPropagateWLWW);
         dontPropagateWLWWItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_G,
                 java.awt.event.InputEvent.ALT_DOWN_MASK));
+        dontPropagateWLWWItem.addActionListener(e -> {
+            DCMView.dontPropagateWLWW = dontPropagateWLWWItem.isSelected();
+        });
         viewer2DMenu.add(dontPropagateWLWWItem);
 
         // Propagate Settings in Current Series
         // HOROS-20240407準拠: MainMenu.xib 838行目
-        javax.swing.JMenuItem propagateInSeriesItem = new javax.swing.JMenuItem(
+        javax.swing.JCheckBoxMenuItem propagateInSeriesItem = new javax.swing.JCheckBoxMenuItem(
                 MenuResourceLoader.getString("menu_viewer_2d_propagate"));
+        propagateInSeriesItem.setSelected(DCMView.copySettingsInSeries);
         propagateInSeriesItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_G,
                 java.awt.event.InputEvent.SHIFT_DOWN_MASK));
         propagateInSeriesItem.addActionListener(e -> switchCopySettingsInSeries(null));
@@ -8595,8 +8599,7 @@ public class BrowserController extends JFrame {
         liverPresetItem.addActionListener(e -> {
             DCMView view = getActiveDCMViewForEdit();
             if (view != null && view.getCurDCM() != null) {
-                view.getCurDCM().setWindowLevelWidth(40, 150);
-                view.repaint();
+                view.setWLWW(40, 150, true, "liver");
             }
         });
         windowWidthLevelMenu.add(liverPresetItem);
@@ -8606,8 +8609,7 @@ public class BrowserController extends JFrame {
         mediastinumPresetItem.addActionListener(e -> {
             DCMView view = getActiveDCMViewForEdit();
             if (view != null && view.getCurDCM() != null) {
-                view.getCurDCM().setWindowLevelWidth(40, 350);
-                view.repaint();
+                view.setWLWW(40, 350, true, "mediastinum");
             }
         });
         windowWidthLevelMenu.add(mediastinumPresetItem);
@@ -8617,8 +8619,7 @@ public class BrowserController extends JFrame {
         resetWLWWItem.addActionListener(e -> {
             DCMView view = getActiveDCMViewForEdit();
             if (view != null && view.getCurDCM() != null) {
-            view.getCurDCM().resetWLWW();
-            view.repaint();
+                view.resetWLWW();
             }
         });
         windowWidthLevelMenu.add(resetWLWWItem);
@@ -9418,6 +9419,8 @@ public class BrowserController extends JFrame {
         tagMenu(openAnnotationsItem, "annotationsOpen");
         tagMenu(windowWidthLevelMenu, "windowWidthLevelMenu");
         tagMenu(applyWindowProtocolItem, "applyWindowProtocol");
+        tagMenu(liverPresetItem, "applyWindowProtocol");
+        tagMenu(mediastinumPresetItem, "applyWindowProtocol");
         tagMenu(resetWLWWItem, "resetWLWW");
         tagMenu(clutMenu, "clutMenu");
         tagChildMenuItems(clutMenu, "applyCLUT");
@@ -9881,6 +9884,12 @@ public class BrowserController extends JFrame {
                 break;
             case "propagateSettings":
                 cb.setSelected(DCMView.propagateSettings);
+                break;
+            case "dontPropagateWLWW":
+                cb.setSelected(DCMView.dontPropagateWLWW);
+                break;
+            case "propagateInSeries":
+                cb.setSelected(view != null ? view.shouldCopySettingsInSeries() : DCMView.copySettingsInSeries);
                 break;
             case "subCtrlOnOff":
                 if (subCtrlOnOffItem != null) {
@@ -13918,7 +13927,7 @@ public class BrowserController extends JFrame {
             }
             if (propagateWLWW
                     && (tgtPix.getWindowLevel() != srcWL || tgtPix.getWindowWidth() != srcWW)) {
-                tgtPix.setWindowLevelWidth(srcWL, srcWW);
+                tgtView.setWLWW(srcWL, srcWW, false);
             }
 
             // スケール・回転・flip: 平行平面でのみ伝播
@@ -13982,16 +13991,45 @@ public class BrowserController extends JFrame {
      *   - 有効時: スライス切替後もWL/WW・スケール・回転・flipがビューレベルで継続適用される
      */
     public void switchCopySettingsInSeries(Object sender) {
-        DCMView.copySettingsInSeries = !DCMView.copySettingsInSeries;
-
-        // 表示中の2Dビューアを再描画
-        for (ViewerController vc : ViewerController.getDisplayed2DViewers()) {
-            DCMView v = vc.getImageView();
-            if (v != null) v.repaint();
+        DCMView activeView = getActiveDCMViewForEdit();
+        boolean newState;
+        if (activeView != null) {
+            newState = !activeView.shouldCopySettingsInSeries();
+            String seriesUID = (activeView.getCurDCM() != null)
+                    ? activeView.getCurDCM().getSeriesInstanceUID()
+                    : null;
+            for (ViewerController vc : ViewerController.getDisplayed2DViewers()) {
+                DCMView v = vc.getImageView();
+                if (v == null) {
+                    continue;
+                }
+                String vSeriesUID = (v.getCurDCM() != null) ? v.getCurDCM().getSeriesInstanceUID() : null;
+                boolean match = (v == activeView)
+                        || (seriesUID != null && seriesUID.equals(vSeriesUID));
+                if (match) {
+                    v.setCopySettingsInSeriesOverride(newState);
+                    if (newState && v.getCurDCM() != null) {
+                        v.syncVisibleTiledSlicesWLWW();
+                    }
+                    v.repaint();
+                }
+            }
+        } else {
+            DCMView.copySettingsInSeries = !DCMView.copySettingsInSeries;
+            newState = DCMView.copySettingsInSeries;
+            for (ViewerController vc : ViewerController.getDisplayed2DViewers()) {
+                DCMView v = vc.getImageView();
+                if (v != null) {
+                    if (newState && v.getCurDCM() != null) {
+                        v.syncVisibleTiledSlicesWLWW();
+                    }
+                    v.repaint();
+                }
+            }
         }
 
         javax.swing.JOptionPane.showMessageDialog(this,
-                DCMView.copySettingsInSeries
+                newState
                         ? LanguageManager.get("propagate.in_series.enabled",
                                 "Propagate Settings in Current Series: ON (WL/WW & view settings persist across slices).")
                         : LanguageManager.get("propagate.in_series.disabled",
