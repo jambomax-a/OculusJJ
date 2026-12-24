@@ -128,6 +128,11 @@ public class DCMView extends JPanel {
 
     // --- 背景読み込み管理 ---
     private Thread backgroundLoadThread;
+    private final java.util.concurrent.atomic.AtomicLong loadGeneration = new java.util.concurrent.atomic.AtomicLong(0);
+
+    // 未読込スライスへのスクロール時に暗転を防ぐため、直前に描画した画像を保持する
+    private transient java.awt.image.BufferedImage lastRenderedImage = null;
+    private transient float lastRenderedPixelRatio = 1.0f;
 
     // HOROS-20240407準拠: BrowserControllerへの参照は不要
     // HOROS-20240407準拠: DCMView.m - BrowserController.currentBrowserを使用
@@ -1528,6 +1533,9 @@ public class DCMView extends JPanel {
             this.curDCM = this.dcmPixList.get(this.curImage);
 
             // シリーズ切替/リセット時はビューレベルWL/WW状態を初期化
+            this.lastRenderedImage = null;
+            this.lastRenderedPixelRatio = 1.0f;
+            this.loadGeneration.incrementAndGet();
             this.hasCustomWLWW = false;
             this.activeWLWWPresetId = "default";
             this.copySettingsInSeriesOverride = null;
@@ -1620,6 +1628,8 @@ public class DCMView extends JPanel {
                     // curImage = index;
                     // if( curImage >= [dcmPixList count]) curImage = (long)[dcmPixList count] -1;
                     // if( curImage < 0) curImage = 0;
+                    int prevImage = this.curImage;
+                    int delta = (prevImage >= 0) ? (index - prevImage) : 1;
                     this.curImage = (short) index;
                     if (this.curImage >= this.dcmPixList.size()) {
                         this.curImage = (short) (this.dcmPixList.size() - 1);
@@ -1663,24 +1673,16 @@ public class DCMView extends JPanel {
                         // 優先的に画像をロードする
                         if (this.curDCM != null && this.curDCM.getBufferedImageNoLoad() == null) {
                             DicomPix pixToLoad = this.curDCM;
-                            // // System.out.println(
-                            // // "[DEBUG] DCMView.setIndex() - launching background load for image " +
-                            // index);
+                            final long gen = loadGeneration.incrementAndGet();
 
-                            // 既存のスレッドがあれば停止
+                            // 既存のスレッドに中断を通知する (EDTをブロックしないため join はしない)
                             if (backgroundLoadThread != null && backgroundLoadThread.isAlive()) {
                                 backgroundLoadThread.interrupt();
-                                try {
-                                    // 少し待機して中断を確認
-                                    backgroundLoadThread.join(10);
-                                } catch (InterruptedException e) {
-                                    Thread.currentThread().interrupt();
-                                }
                             }
 
                             backgroundLoadThread = new Thread(() -> {
                                 try {
-                                    if (Thread.currentThread().isInterrupted())
+                                    if (gen != loadGeneration.get() || Thread.currentThread().isInterrupted())
                                         return;
 
                                     pixToLoad.loadImage();
@@ -1696,34 +1698,30 @@ public class DCMView extends JPanel {
                                         }
                                     }
 
-                                    if (Thread.currentThread().isInterrupted())
+                                    if (gen != loadGeneration.get() || Thread.currentThread().isInterrupted())
                                         return;
 
                                     if (pixToLoad.getBufferedImageNoLoad() != null) {
                                         // ロード完了後に再描画
-                                        SwingUtilities.invokeLater(() -> repaint());
+                                        SwingUtilities.invokeLater(this::repaint);
                                     }
                                 } catch (Exception e) {
                                     if (!(e instanceof InterruptedException)) {
-                                        // // System.err.println(
-                                        // // "[ERROR] DCMView background load exception for image " + index);
                                         e.printStackTrace();
                                     }
                                 }
                             });
                             backgroundLoadThread.setName("DCMView-Load-" + index);
-                            // ユーザーが停止している時は高く、移動中は低めにしたいが、
-                            // 今は「最新の1つ」だけが走るように制御したので NORM で良い
                             backgroundLoadThread.setPriority(Thread.NORM_PRIORITY);
                             backgroundLoadThread.start();
                         } else if (this.curDCM != null) {
                             applyAutomaticSUVConversion(this.curDCM);
-                            // // System.out.println(
-                            // // "[DEBUG] DCMView.setIndex() - image already loaded or null
-                            // (pixToLoad.getBufferedImageNoLoad()="
-                            // // + (this.curDCM != null ? this.curDCM.getBufferedImageNoLoad()
-                            // // : "pix-is-null")
-                            // // + ")");
+                        }
+
+                        // スクロール方向に合わせたスライディングウィンドウ先読みを起動し暗転を防止
+                        ViewerController ownerVc = getController();
+                        if (ownerVc != null) {
+                            ownerVc.prefetchAround(this.curImage, delta);
                         }
 
                         if (imageTilingEnabled && shouldCopySettingsInSeries() && hasCustomWLWW
@@ -2746,13 +2744,25 @@ public class DCMView extends JPanel {
             image = dcPix.getBufferedImageNoLoad();
         }
 
+        boolean usingFallbackImage = false;
+        float pixelRatio = (float) dcPix.getPixelRatio();
+        if (image != null && image.getWidth() > 0 && image.getHeight() > 0) {
+            this.lastRenderedImage = image;
+            this.lastRenderedPixelRatio = pixelRatio;
+        } else if (this.lastRenderedImage != null && this.lastRenderedImage.getWidth() > 0
+                && this.lastRenderedImage.getHeight() > 0) {
+            // 未読込スライスをバックグラウンドでデコード中は直前フレームを維持し、暗転を防ぐ
+            image = this.lastRenderedImage;
+            pixelRatio = this.lastRenderedPixelRatio;
+            usingFallbackImage = true;
+        }
+
         if (image != null) {
             int imageWidth = image.getWidth();
             int imageHeight = image.getHeight();
 
             if (imageWidth > 0 && imageHeight > 0) {
                 // HOROS-20240407準拠: scaleValueとoriginを使用して描画
-                float pixelRatio = (float) dcPix.getPixelRatio();
                 int scaledWidth = (int) (imageWidth * scaleValue);
                 int scaledHeight = (int) (imageHeight * scaleValue * pixelRatio);
 
@@ -2788,46 +2798,48 @@ public class DCMView extends JPanel {
                 // 画像を描画 (反転対応版)
                 g2d.drawImage(image, dx1, dy1, dx2, dy2, sx1, sy1, sx2, sy2, null);
 
-                // --- セグメンテーションオーバーレイ (HOROS Grow Region 2D連動表示) ---
-                if (dcPix.hasSegOverlay()) {
-                    java.awt.image.BufferedImage segImg = dcPix.getSegOverlayImage();
-                    if (segImg != null) {
-                        // メイン画像と同じ座標変換（反転対応）で描画
-                        g2d.drawImage(segImg, dx1, dy1, dx2, dy2,
-                                0, 0, segImg.getWidth(), segImg.getHeight(), null);
-                    }
-                }
-
-                // --- ROIの表示 ---
-                // HOROS-20240407準拠: 座標変換を考慮してROIを描画
-                // ROIを描画する前に、画像スケールとオフセットを考慮したGraphics2D状態を作成
-                Graphics2D roiG2d = (Graphics2D) g2d.create();
-                try {
-                    roiG2d.translate(x, y);
-
-                    // HOROS-20240407準拠: 反転時の座標変換を適用
-                    if (xFlipped) {
-                        roiG2d.translate(scaledWidth, 0);
-                        roiG2d.scale(-1, 1);
-                    }
-                    if (yFlipped) {
-                        roiG2d.translate(0, scaledHeight);
-                        roiG2d.scale(1, -1);
+                if (!usingFallbackImage) {
+                    // --- セグメンテーションオーバーレイ (HOROS Grow Region 2D連動表示) ---
+                    if (dcPix.hasSegOverlay()) {
+                        java.awt.image.BufferedImage segImg = dcPix.getSegOverlayImage();
+                        if (segImg != null) {
+                            // メイン画像と同じ座標変換（反転対応）で描画
+                            g2d.drawImage(segImg, dx1, dy1, dx2, dy2,
+                                    0, 0, segImg.getWidth(), segImg.getHeight(), null);
+                        }
                     }
 
-                    // 基本スケール (画像座標系 0,0 - width,height に変換)
-                    roiG2d.scale(scaleValue, scaleValue * pixelRatio);
+                    // --- ROIの表示 ---
+                    // HOROS-20240407準拠: 座標変換を考慮してROIを描画
+                    // ROIを描画する前に、画像スケールとオフセットを考慮したGraphics2D状態を作成
+                    Graphics2D roiG2d = (Graphics2D) g2d.create();
+                    try {
+                        roiG2d.translate(x, y);
 
-                    // ズームアウト時に線が細くなりすぎないようにストロークを調整
-                    // 画面上で約1.5ピクセル程度に見えるようにする
-                    float baseStrokeWidth = 1.5f / scaleValue;
-                    roiG2d.setStroke(new BasicStroke(baseStrokeWidth));
+                        // HOROS-20240407準拠: 反転時の座標変換を適用
+                        if (xFlipped) {
+                            roiG2d.translate(scaledWidth, 0);
+                            roiG2d.scale(-1, 1);
+                        }
+                        if (yFlipped) {
+                            roiG2d.translate(0, scaledHeight);
+                            roiG2d.scale(1, -1);
+                        }
 
-                    if (is2DViewer()) {
-                        drawROI(roiG2d);
+                        // 基本スケール (画像座標系 0,0 - width,height に変換)
+                        roiG2d.scale(scaleValue, scaleValue * pixelRatio);
+
+                        // ズームアウト時に線が細くなりすぎないようにストロークを調整
+                        // 画面上で約1.5ピクセル程度に見えるようにする
+                        float baseStrokeWidth = 1.5f / scaleValue;
+                        roiG2d.setStroke(new BasicStroke(baseStrokeWidth));
+
+                        if (is2DViewer()) {
+                            drawROI(roiG2d);
+                        }
+                    } finally {
+                        roiG2d.dispose();
                     }
-                } finally {
-                    roiG2d.dispose();
                 }
 
                 // HOROS-20240407準拠: 境界線の描画

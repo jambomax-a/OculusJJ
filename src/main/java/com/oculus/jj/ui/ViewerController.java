@@ -254,6 +254,7 @@ public class ViewerController extends JFrame {
     private volatile boolean matrixPreviewBuilt = false;
     private volatile String matrixStudyUID = null;
     private final java.util.concurrent.atomic.AtomicLong matrixBuildGeneration = new java.util.concurrent.atomic.AtomicLong(0);
+    private final java.util.concurrent.atomic.AtomicLong prefetchGeneration = new java.util.concurrent.atomic.AtomicLong(0);
 
     /**
      * スタディが折りたたまれているか確認
@@ -491,18 +492,47 @@ public class ViewerController extends JFrame {
         return new int[] { start, end };
     }
 
-    public void startLoadImageThread() {
-        backgroundLoader.submit(() -> {
-            // 現在の画像を最優先でロード
-            if (imageView != null && imageView.getCurDCM() != null) {
-                imageView.getCurDCM().loadImage();
-                SwingUtilities.invokeLater(imageView::repaint);
+    /**
+     * 現在スライス周囲の先読み順序を生成する。
+     * スクロール方向側を先にロードすることで、連続スクロール時の暗転を抑える。
+     */
+    static java.util.List<Integer> buildPrefetchOrder(int center, int size, int radius, int direction) {
+        java.util.List<Integer> order = new java.util.ArrayList<>();
+        if (size <= 1 || radius <= 0) {
+            return order;
+        }
+        int safeCenter = Math.max(0, Math.min(center, size - 1));
+        int[] range = getPrefetchRange(safeCenter, size, radius);
+        int start = range[0];
+        int end = range[1];
+        if (direction >= 0) {
+            for (int i = safeCenter + 1; i < end; i++) {
+                order.add(i);
             }
+            for (int i = safeCenter - 1; i >= start; i--) {
+                order.add(i);
+            }
+        } else {
+            for (int i = safeCenter - 1; i >= start; i--) {
+                order.add(i);
+            }
+            for (int i = safeCenter + 1; i < end; i++) {
+                order.add(i);
+            }
+        }
+        return order;
+    }
 
-            // 全スライスを一度に保持せず、現在位置の前後だけを限定して先読みする。
-            // DicomPixはDicomImageにキャッシュされるため、スクロールやシリーズ再表示でも再利用できる。
-            final int PREFETCH_RADIUS = 12;
-            int center = imageView != null ? imageView.getCurImage() : 0;
+    /**
+     * 現在位置の前後を非同期で先読みする（世代番号で古いスクロール位置の先読みを中断）。
+     */
+    public void prefetchAround(int center, int direction) {
+        final int PREFETCH_RADIUS = 12;
+        final long gen = prefetchGeneration.incrementAndGet();
+        backgroundLoader.submit(() -> {
+            if (gen != prefetchGeneration.get()) {
+                return;
+            }
             java.util.List<DicomPix> flat = new java.util.ArrayList<>();
             synchronized (pixList) {
                 for (java.util.List<DicomPix> row : pixList) {
@@ -511,10 +541,12 @@ public class ViewerController extends JFrame {
                     }
                 }
             }
-
-            int[] prefetchRange = getPrefetchRange(center, flat.size(), PREFETCH_RADIUS);
-            for (int i = prefetchRange[0]; i < prefetchRange[1]; i++) {
-                DicomPix pix = flat.get(i);
+            java.util.List<Integer> order = buildPrefetchOrder(center, flat.size(), PREFETCH_RADIUS, direction);
+            for (int idx : order) {
+                if (gen != prefetchGeneration.get()) {
+                    return;
+                }
+                DicomPix pix = flat.get(idx);
                 if (pix != null && pix.getBufferedImageNoLoad() == null) {
                     pix.loadImage();
                     if (imageView != null && imageView.shouldCopySettingsInSeries()
@@ -527,13 +559,26 @@ public class ViewerController extends JFrame {
                             pix.setWindowLevelWidth(targetWL, targetWW);
                         }
                     }
+                    if (imageView != null && pix == imageView.getCurDCM()) {
+                        SwingUtilities.invokeLater(imageView::repaint);
+                    }
                 }
             }
+        });
+    }
 
-            SwingUtilities.invokeLater(() -> {
-                if (imageView != null)
-                    imageView.repaint();
-            });
+    public void startLoadImageThread() {
+        backgroundLoader.submit(() -> {
+            // 現在の画像を最優先でロード
+            if (imageView != null && imageView.getCurDCM() != null) {
+                imageView.getCurDCM().loadImage();
+                SwingUtilities.invokeLater(imageView::repaint);
+            }
+
+            // 全スライスを一度に保持せず、現在位置の前後だけを限定して先読みする。
+            // DicomPixはDicomImageにキャッシュされるため、スクロールやシリーズ再表示でも再利用できる。
+            int center = imageView != null ? imageView.getCurImage() : 0;
+            prefetchAround(center, 1);
         });
     }
 
