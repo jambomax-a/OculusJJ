@@ -294,7 +294,15 @@ class DCMViewWLWWSyncTest {
                 "vr_wlww_defaultWLWW",
                 "vr_wlww_other",
                 "vr_wlww_fullDynamic",
-                "vr_group_wlww"
+                "vr_group_wlww",
+                "tools_roi.length",
+                "tools_roi.rect",
+                "tools_roi.oval",
+                "tools_roi.poly_closed",
+                "tools_roi.poly_open",
+                "tools_roi.angle",
+                "annotation.arrow",
+                "annotation.pencil"
         };
         for (String key : keys) {
             String jaVal = ja.getProperty(key);
