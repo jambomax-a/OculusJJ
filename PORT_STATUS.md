@@ -1,9 +1,15 @@
 # OculusJJ HOROS Java Port - 実装状況サマリー
 
-> **更新日:** 2026-12-24 (CT/MRI WW/WLシリーズ・タイル・ビューア間同期 & WL/WWプリセットUI修正) | **最終ビルド:** BUILD SUCCESSFUL (dcm4che-core 5.34.1)
+> **更新日:** 2026-12-25 (v0.8.4: 未読込スライススクロール暗転防止・ROI/注釈ツール i18n) | **最終ビルド:** BUILD SUCCESSFUL (dcm4che-core 5.34.1)
 > **Javaソースファイル数:** 128 Javaファイル（本体109 + OpenCVブリッジ19）
 > **HOROS-20240407参照ソース:** 337 .m, 1088 .h, 205 .mm (Objective-C/Cocoa)
 > **依存関係:** dcm4che-core 5.34.1 / LWJGL 3.2.3 / SQLite JDBC 3.44.1
+
+## [2026-12-25 更新] — v0.8.4 未読込スライススクロール暗転防止・ROI/注釈ツール i18n
+
+- `DCMView.java` (`5386191`): 未読込スライスへのスクロール時に背景デコード中は直前に描画した画像をフォールバック表示し暗転を防止。`AtomicLong` 世代ガードで古い背景ロードの再描画を抑止し、EDT をブロックしていた `join(10)` を廃止。
+- `ViewerController.java` (`5386191`): スクロール方向に合わせたスライディングウィンドウ先読み `prefetchAround()` を導入。
+- `messages_en.properties` / `messages_ja.properties` (`e3217d9`): ROI・注釈ツールラベル 8 キー追加（`tools_roi.length/rect/oval/poly_closed/poly_open/angle`、`annotation.arrow/pencil`）。
 
 ## [2026-12-24 更新] — CT/MRI WW/WL 同期・ImageTiling 連動・WL/WW プリセットドロップダウン修正
 
