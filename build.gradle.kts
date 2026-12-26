@@ -67,7 +67,7 @@ implementation("org.jmdns:jmdns:3.6.1")
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.16.1")
     // GPU Acceleration (OpenGL via LWJGL 3)
     // natives classifierはビルドホストのOSで自動選択（-PlwjglNatives=natives-linux-arm64等の上書き可）
-    val lwjglVersion = "3.2.3"
+    val lwjglVersion = "3.3.4"
     fun osName(): String {
         val os = System.getProperty("os.name").lowercase()
         return when {
@@ -96,7 +96,7 @@ implementation("org.jmdns:jmdns:3.6.1")
     runtimeOnly("org.lwjgl", "lwjgl", lwjglVersion, classifier = lwjglNatives)
     runtimeOnly("org.lwjgl", "lwjgl-opengl", lwjglVersion, classifier = lwjglNatives)
     runtimeOnly("org.lwjgl", "lwjgl-glfw", lwjglVersion, classifier = lwjglNatives)
-    implementation("org.lwjglx:lwjgl3-awt:0.1.8")
+    implementation("org.lwjglx:lwjgl3-awt:0.2.5")
     // Testing
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.1")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.1")
