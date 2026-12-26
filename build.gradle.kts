@@ -158,3 +158,12 @@ tasks.register<Tar>("distLinuxTar") {
     exclude("**/man")
     exclude("**/include")
 }
+
+// ============================================================
+// macOS ARM64 (Apple Silicon) 配布用 JAR 収集
+// ============================================================
+tasks.register<Copy>("distMacCopyJARs") {
+    dependsOn("jar")
+    from(tasks.jar, configurations.runtimeClasspath)
+    destinationDir = file("build/macos-input")
+}
