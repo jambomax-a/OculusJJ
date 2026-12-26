@@ -13,10 +13,10 @@ DMG_SRC="${STAGE_DIR}/dmg-root"
 JRE_DIR="${STAGE_DIR}/jre"
 ICNS_PATH="${STAGE_DIR}/OculusJJ.icns"
 
-# macOS CFBundleVersion 用に数値 X.Y.Z 形式へ正規化 (例: v0.8.5-beta -> 0.8.5)
+# macOS jpackage の --app-version は先頭整数 >= 1 が必須のため正規化 (0.x.y や不正値は 1.0.0 にフォールバック)
 APP_VERSION="$(printf '%s' "${VERSION}" | sed -E 's/^[vV]//; s/[^0-9.].*$//')"
-if ! printf '%s' "${APP_VERSION}" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$'; then
-    APP_VERSION="0.8.5"
+if ! printf '%s' "${APP_VERSION}" | grep -Eq '^[1-9][0-9]*(\.[0-9]+){0,2}$'; then
+    APP_VERSION="1.0.0"
 fi
 
 if [ ! -d "${INPUT_DIR}" ]; then
@@ -98,6 +98,11 @@ APP_PATH="${STAGE_DIR}/OculusJJ.app"
 if [ ! -d "${APP_PATH}" ]; then
     echo "ERROR: Expected app bundle not found at ${APP_PATH}" >&2
     exit 1
+fi
+
+# Finder 上の表示バージョンは元のプレリリース番号 (例: 0.8.5) を保持する
+if [ -x /usr/libexec/PlistBuddy ] && [ -f "${APP_PATH}/Contents/Info.plist" ]; then
+    /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION#v}" "${APP_PATH}/Contents/Info.plist" || true
 fi
 
 # Apple Silicon では ad-hoc 署名が必須 (未署名バイナリは OS に強制終了される)
