@@ -27,7 +27,7 @@ class DicomDirectoryUtilsTest {
 
         List<Path> results = DicomDirectoryUtils.referencedFiles(tempDirectory);
 
-        assertEquals(List.of(referencedImage), results);
+        assertEquals(List.of(referencedImage.toRealPath()), results);
     }
 
     @Test
