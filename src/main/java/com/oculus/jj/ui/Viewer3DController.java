@@ -948,7 +948,7 @@ public class Viewer3DController extends JFrame {
         if (browser != null && browser.getJMenuBar() != null) {
             JMenuBar replicated = ViewerController.replicateMenuBar(browser.getJMenuBar(), this);
             // 3D固有のメニューを追加
-            JMenu modeMenu = new JMenu("3D Mode");
+            JMenu modeMenu = new JMenu(LanguageManager.get("v3d.mode_menu", "3D Mode"));
             modeMenu.setForeground(Color.BLACK);
 
             JMenuItem mipItem = new JMenuItem(LanguageManager.get("v3d.mip", "MIP"));
@@ -983,7 +983,14 @@ public class Viewer3DController extends JFrame {
         ButtonGroup bgTools = new ButtonGroup();
 
         // 左クリック時の動作を切り替えるボタンのみに絞る
-        String[] toolLabels = { "↻ Rotate", "🟢 Point", "⭕ Oval", "📏 Meas", "✂️ Scissor", "💀 Bone" };
+        String[] toolLabels = {
+                LanguageManager.get("vr_tool_rotate", "↻ Rotate"),
+                LanguageManager.get("vr_tool_point", "🟢 Point"),
+                LanguageManager.get("vr_tool_oval", "⭕ Oval"),
+                LanguageManager.get("vr_tool_meas", "📏 Meas"),
+                LanguageManager.get("vr_tool_scissor", "✂️ Scissor"),
+                LanguageManager.get("vr_tool_bone", "💀 Bone")
+        };
         Tool3D[] toolValues = { Tool3D.ROTATE, Tool3D.POINT, Tool3D.ROI, Tool3D.MEASURE, Tool3D.SCISSOR,
                 Tool3D.BONE_REMOVAL };
 
