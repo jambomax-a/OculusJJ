@@ -26,6 +26,7 @@ repositories {
     maven {
         url = uri("https://raw.githubusercontent.com/nroduit/mvn-repo/master/")
         metadataSources {
+            mavenPom()
             artifact()
         }
     }
@@ -33,12 +34,16 @@ repositories {
     maven {
         url = uri("https://raw.githubusercontent.com/nroduit/mvn-repo/master/releases")
         metadataSources {
+            mavenPom()
             artifact()
         }
     }
     // JitPack??????????
     maven {
         url = uri("https://jitpack.io")
+        content {
+            includeGroupByRegex("com\\.github\\..*")
+        }
     }
 }
 
