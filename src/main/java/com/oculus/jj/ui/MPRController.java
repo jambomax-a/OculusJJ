@@ -262,12 +262,12 @@ public class MPRController extends JFrame {
 
     public void addCurvePoint(double x, double y, double z) {
         curvePoints.add(new double[] { x, y, z });
-        updateAllViews();
+        updateAllViews(true);
     }
 
     public void clearCurvePoints() {
         curvePoints.clear();
-        updateAllViews();
+        updateAllViews(true);
     }
 
     public List<double[]> getCurvePoints() {
@@ -561,7 +561,7 @@ public class MPRController extends JFrame {
         mprSpecificPanel.add(btnClearCurve);
 
         tb.addSeparator();
-        tb.add(new JLabel(" " + com.oculus.jj.utils.LanguageManager.get("mpr.label.slabMode")));
+        tb.add(new JLabel(" " + com.oculus.jj.utils.LanguageManager.get("mpr_label_slabMode", "Slab Mode")));
         JComboBox<SlabMode> comboSlab = new JComboBox<>(SlabMode.values());
         comboSlab.setSelectedItem(slabMode);
         comboSlab.addActionListener(e -> {
@@ -570,7 +570,7 @@ public class MPRController extends JFrame {
         });
         mprSpecificPanel.add(comboSlab);
 
-        tb.add(new JLabel(" " + com.oculus.jj.utils.LanguageManager.get("mpr.label.thickness")));
+        tb.add(new JLabel(" " + com.oculus.jj.utils.LanguageManager.get("mpr_label_thickness", "Thickness")));
         JSpinner spinThick = new JSpinner(new SpinnerNumberModel(slabThickness, 0.5, 200.0, 0.5));
         spinThick.setPreferredSize(new Dimension(80, 25));
         spinThick.addChangeListener(e -> {
@@ -587,11 +587,11 @@ public class MPRController extends JFrame {
             orthoTools.setOpaque(false);
 
             // HOROS-20240407準拠: Axis show/hide toggle
-            JButton btnAxis = new JButton(LanguageManager.get("mpr.toolbar.axisToggle"));
+            JButton btnAxis = new JButton(LanguageManager.get("mpr_toolbar_axisToggle", "Axis"));
             btnAxis.setFont(new Font("SansSerif", Font.PLAIN, 10));
             btnAxis.setMargin(new Insets(2, 4, 2, 4));
             btnAxis.setFocusable(false);
-            btnAxis.setToolTipText(LanguageManager.get("tt.mpr.axisToggle"));
+            btnAxis.setToolTipText(LanguageManager.get("tt_mpr_axisToggle", "Toggle axis display"));
             btnAxis.addActionListener(e -> {
                 axisVisible = !axisVisible;
                 updateAllViews(true);
@@ -599,11 +599,11 @@ public class MPRController extends JFrame {
             orthoTools.add(btnAxis);
 
             // HOROS-20240407準拠: Mouse position show/hide toggle
-            JButton btnMousePos = new JButton(LanguageManager.get("mpr.toolbar.mousePosToggle"));
+            JButton btnMousePos = new JButton(LanguageManager.get("mpr_toolbar_mousePosToggle", "Mouse Pos"));
             btnMousePos.setFont(new Font("SansSerif", Font.PLAIN, 10));
             btnMousePos.setMargin(new Insets(2, 4, 2, 4));
             btnMousePos.setFocusable(false);
-            btnMousePos.setToolTipText(LanguageManager.get("tt.mpr.mousePosToggle"));
+            btnMousePos.setToolTipText(LanguageManager.get("tt_mpr_mousePosToggle", "Toggle mouse coordinates"));
             btnMousePos.addActionListener(e -> {
                 mousePosVisible = !mousePosVisible;
                 updateAllViews(true);
@@ -611,11 +611,11 @@ public class MPRController extends JFrame {
             orthoTools.add(btnMousePos);
 
             // HOROS-20240407準拠: Fusion/Blending toggle button
-            JButton btnFusion = new JButton(LanguageManager.get("mpr.toolbar.fusionToggle"));
+            JButton btnFusion = new JButton(LanguageManager.get("mpr_toolbar_fusionToggle", "Fusion"));
             btnFusion.setFont(new Font("SansSerif", Font.PLAIN, 10));
             btnFusion.setMargin(new Insets(2, 4, 2, 4));
             btnFusion.setFocusable(false);
-            btnFusion.setToolTipText(LanguageManager.get("tt.mpr.fusionToggle"));
+            btnFusion.setToolTipText(LanguageManager.get("tt_mpr_fusionToggle", "Fusion/Blending mode"));
             final boolean[] fusionOn = {                false}            ; // local state
             btnFusion.addActionListener(e -> {
                 fusionOn[0] = !fusionOn[0];
@@ -624,7 +624,7 @@ public class MPRController extends JFrame {
             orthoTools.add(btnFusion);
 
             // HOROS-20240407準拠: Sync Zoom slider (全ビューズーム同期)
-            orthoTools.add(new JLabel(LanguageManager.get("mpr.toolbar.syncZoom")));
+            orthoTools.add(new JLabel(LanguageManager.get("mpr_toolbar_syncZoom", "Sync Zoom")));
             JSlider syncZoom = new JSlider(JSlider.HORIZONTAL, 50, 200, 100);
             syncZoom.setMinorTickSpacing(10);
             syncZoom.setMajorTickSpacing(50);
@@ -638,7 +638,7 @@ public class MPRController extends JFrame {
             orthoTools.add(syncZoom);
 
             // HOROS-20240407準拠: LOD (Level of Detail) slider
-            orthoTools.add(new JLabel(LanguageManager.get("mpr.label.lodLevel")));
+            orthoTools.add(new JLabel(LanguageManager.get("mpr_label_lodLevel", "LOD")));
             JSlider lod = new JSlider(JSlider.HORIZONTAL, 10, 200, 100);
             lod.setMinorTickSpacing(10);
             lod.setMajorTickSpacing(50);
@@ -654,7 +654,7 @@ public class MPRController extends JFrame {
             // HOROS-20240407準拠: Shading parameters editor
             JPanel shadingGroup = new JPanel(new GridLayout(0, 2, 2, 1));
             shadingGroup.setOpaque(false);
-            JLabel lblAmbient = new JLabel(LanguageManager.get("mpr.label.shadingAmbient"), JLabel.RIGHT);
+            JLabel lblAmbient = new JLabel(LanguageManager.get("mpr_label_shadingAmbient", "Ambient"), JLabel.RIGHT);
             lblAmbient.setFont(new Font("SansSerif", Font.PLAIN, 9));
             final JSlider[] amb = {                new JSlider(JSlider.HORIZONTAL, 0, 100, 30)}            ; // local ref
             amb[0].setMinorTickSpacing(5);
@@ -663,7 +663,7 @@ public class MPRController extends JFrame {
                 updateAllViews(false);
             });
             amb[0].setOpaque(false);
-            JLabel lblDiffuse = new JLabel(LanguageManager.get("mpr.label.shadingDiffuse"), JLabel.RIGHT);
+            JLabel lblDiffuse = new JLabel(LanguageManager.get("mpr_label_shadingDiffuse", "Diffuse"), JLabel.RIGHT);
             lblDiffuse.setFont(new Font("SansSerif", Font.PLAIN, 9));
             final JSlider[] dif = {                new JSlider(JSlider.HORIZONTAL, 0, 100, 70)}            ; // local ref
             dif[0].setMinorTickSpacing(5);

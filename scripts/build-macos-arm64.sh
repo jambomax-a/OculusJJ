@@ -50,15 +50,15 @@ ICON_SRC_DIR="src/main/resources/icons"
 if [ -f "${ICON_SRC_DIR}/app_icon_256.png" ] && command -v iconutil >/dev/null 2>&1; then
     ICONSET_DIR="${STAGE_DIR}/OculusJJ.iconset"
     mkdir -p "${ICONSET_DIR}"
-    [ -f "${ICON_SRC_DIR}/app_icon_16.png" ]  && cp "${ICON_SRC_DIR}/app_icon_16.png"  "${ICONSET_DIR}/icon_16x16.png"
-    [ -f "${ICON_SRC_DIR}/app_icon_32.png" ]  && cp "${ICON_SRC_DIR}/app_icon_32.png"  "${ICONSET_DIR}/icon_16x16@2x.png"
-    [ -f "${ICON_SRC_DIR}/app_icon_32.png" ]  && cp "${ICON_SRC_DIR}/app_icon_32.png"  "${ICONSET_DIR}/icon_32x32.png"
-    [ -f "${ICON_SRC_DIR}/app_icon_64.png" ]  && cp "${ICON_SRC_DIR}/app_icon_64.png"  "${ICONSET_DIR}/icon_32x32@2x.png"
-    [ -f "${ICON_SRC_DIR}/app_icon_128.png" ] && cp "${ICON_SRC_DIR}/app_icon_128.png" "${ICONSET_DIR}/icon_128x128.png"
-    [ -f "${ICON_SRC_DIR}/app_icon_256.png" ] && cp "${ICON_SRC_DIR}/app_icon_256.png" "${ICONSET_DIR}/icon_128x128@2x.png"
-    [ -f "${ICON_SRC_DIR}/app_icon_256.png" ] && cp "${ICON_SRC_DIR}/app_icon_256.png" "${ICONSET_DIR}/icon_256x256.png"
-    [ -f "${ICON_SRC_DIR}/app_icon_512.png" ] && cp "${ICON_SRC_DIR}/app_icon_512.png" "${ICONSET_DIR}/icon_256x256@2x.png"
-    [ -f "${ICON_SRC_DIR}/app_icon_512.png" ] && cp "${ICON_SRC_DIR}/app_icon_512.png" "${ICONSET_DIR}/icon_512x512.png"
+    if [ -f "${ICON_SRC_DIR}/app_icon_16.png" ]; then cp "${ICON_SRC_DIR}/app_icon_16.png"  "${ICONSET_DIR}/icon_16x16.png"; fi
+    if [ -f "${ICON_SRC_DIR}/app_icon_32.png" ]; then cp "${ICON_SRC_DIR}/app_icon_32.png"  "${ICONSET_DIR}/icon_16x16@2x.png"; fi
+    if [ -f "${ICON_SRC_DIR}/app_icon_32.png" ]; then cp "${ICON_SRC_DIR}/app_icon_32.png"  "${ICONSET_DIR}/icon_32x32.png"; fi
+    if [ -f "${ICON_SRC_DIR}/app_icon_64.png" ]; then cp "${ICON_SRC_DIR}/app_icon_64.png"  "${ICONSET_DIR}/icon_32x32@2x.png"; fi
+    if [ -f "${ICON_SRC_DIR}/app_icon_128.png" ]; then cp "${ICON_SRC_DIR}/app_icon_128.png" "${ICONSET_DIR}/icon_128x128.png"; fi
+    if [ -f "${ICON_SRC_DIR}/app_icon_256.png" ]; then cp "${ICON_SRC_DIR}/app_icon_256.png" "${ICONSET_DIR}/icon_128x128@2x.png"; fi
+    if [ -f "${ICON_SRC_DIR}/app_icon_256.png" ]; then cp "${ICON_SRC_DIR}/app_icon_256.png" "${ICONSET_DIR}/icon_256x256.png"; fi
+    if [ -f "${ICON_SRC_DIR}/app_icon_512.png" ]; then cp "${ICON_SRC_DIR}/app_icon_512.png" "${ICONSET_DIR}/icon_256x256@2x.png"; fi
+    if [ -f "${ICON_SRC_DIR}/app_icon_512.png" ]; then cp "${ICON_SRC_DIR}/app_icon_512.png" "${ICONSET_DIR}/icon_512x512.png"; fi
     if iconutil -c icns "${ICONSET_DIR}" -o "${ICNS_PATH}"; then
         ICON_ARGS=(--icon "${ICNS_PATH}")
     else
@@ -87,7 +87,7 @@ fi
     --runtime-image "${JRE_DIR}" \
     --dest "${STAGE_DIR}" \
     --mac-package-identifier com.oculus.jj \
-    "${ICON_ARGS[@]}" \
+    ${ICON_ARGS[@]+"${ICON_ARGS[@]}"} \
     --java-options "-Xmx8g" \
     --java-options "-Xdock:name=OculusJJ" \
     --java-options "--add-opens=java.desktop/javax.imageio.stream=ALL-UNNAMED" \
@@ -146,12 +146,25 @@ DMG_OUT="${OUT_DIR}/OculusJJ-${VERSION}-macos-arm64.dmg"
 ZIP_OUT="${OUT_DIR}/OculusJJ-${VERSION}-macos-arm64.zip"
 rm -f "${DMG_OUT}" "${ZIP_OUT}"
 
-hdiutil create \
-    -volname "OculusJJ ${VERSION}" \
-    -srcfolder "${DMG_SRC}" \
-    -ov \
-    -format UDZO \
-    "${DMG_OUT}"
+dmg_ok=0
+for attempt in 1 2 3; do
+    if hdiutil create \
+        -volname "OculusJJ ${VERSION}" \
+        -srcfolder "${DMG_SRC}" \
+        -ov \
+        -format UDZO \
+        "${DMG_OUT}"; then
+        dmg_ok=1
+        break
+    fi
+    echo "WARNING: hdiutil create attempt ${attempt} failed; retrying in 3s..." >&2
+    rm -f "${DMG_OUT}"
+    sleep 3
+done
+if [ "${dmg_ok}" -ne 1 ]; then
+    echo "ERROR: hdiutil create failed after 3 attempts." >&2
+    exit 1
+fi
 
 # .app 単体 ZIP も作成
 ditto -c -k --keepParent "${APP_PATH}" "${ZIP_OUT}"

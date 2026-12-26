@@ -170,16 +170,19 @@ public class MPRView extends JPanel {
                     return;
                 }
 
-                // Shift + Click で曲線ポイントを追加
-                if (e.isShiftDown() && direction != Direction.THREE_D) {
-                    // --- 修正: モードが CURVED_MPR の時だけ制御点を追加するように制約を加える ---
-                    if (controller.getLayoutType() == MPRController.LayoutType.CURVED_MPR) {
-                        jumpToClickPos(e.getX(), e.getY()); // 1. まずクリック位置にクロスヘアをジャンプ
-                        controller.addCurvePoint(controller.getCurX(), controller.getCurY(), controller.getCurZ()); // 2.
-                                                                                                                    // その座標を曲線に追加
-                        controller.updateAllViews(true); // 3. 全ビュー（特にCurvedビュー）を更新
+                // CURVED_MPR モードでは Shift+左クリック、または背景の通常左クリックで曲線ポイントを追加
+                if (controller.getLayoutType() == MPRController.LayoutType.CURVED_MPR
+                        && direction != Direction.THREE_D && !isThumbnail) {
+                    DragMode hit = hitTest(e.getX(), e.getY());
+                    if (e.isShiftDown() || (SwingUtilities.isLeftMouseButton(e) && hit == DragMode.NONE)) {
+                        jumpToClickPos(e.getX(), e.getY());
+                        controller.addCurvePoint(controller.getCurX(), controller.getCurY(), controller.getCurZ());
+                        controller.updateAllViews(true);
                         return;
                     }
+                    dragMode = hit;
+                    repaint();
+                    return;
                 }
 
                 if (direction != Direction.THREE_D) {
@@ -505,6 +508,45 @@ public class MPRView extends JPanel {
         }
     }
 
+    /**
+     * 接線ベクトルに対して常に退化しない正規直交フレーム { vSide, vOrtho } を計算する。
+     * Axial/Coronal/Sagittal いずれの断面上に引かれた曲線でも有効な横断・曲面軸を得る。
+     */
+    private double[][] computeOrthonormalFrame(double[] tangent) {
+        double[] ref = controller.getVA();
+        double dotA = Math.abs(tangent[0] * ref[0] + tangent[1] * ref[1] + tangent[2] * ref[2]);
+        if (dotA >= 0.9) {
+            ref = controller.getVC();
+            double dotC = Math.abs(tangent[0] * ref[0] + tangent[1] * ref[1] + tangent[2] * ref[2]);
+            if (dotC >= 0.9) {
+                ref = controller.getVS();
+            }
+        }
+        double[] vSide = {
+                tangent[1] * ref[2] - tangent[2] * ref[1],
+                tangent[2] * ref[0] - tangent[0] * ref[2],
+                tangent[0] * ref[1] - tangent[1] * ref[0]
+        };
+        double lenS = Math.sqrt(vSide[0] * vSide[0] + vSide[1] * vSide[1] + vSide[2] * vSide[2]);
+        if (lenS > 1e-6) {
+            vSide[0] /= lenS;
+            vSide[1] /= lenS;
+            vSide[2] /= lenS;
+        }
+        double[] vOrtho = {
+                vSide[1] * tangent[2] - vSide[2] * tangent[1],
+                vSide[2] * tangent[0] - vSide[0] * tangent[2],
+                vSide[0] * tangent[1] - vSide[1] * tangent[0]
+        };
+        double lenO = Math.sqrt(vOrtho[0] * vOrtho[0] + vOrtho[1] * vOrtho[1] + vOrtho[2] * vOrtho[2]);
+        if (lenO > 1e-6) {
+            vOrtho[0] /= lenO;
+            vOrtho[1] /= lenO;
+            vOrtho[2] /= lenO;
+        }
+        return new double[][] { vSide, vOrtho };
+    }
+
     private void updateThumbnailImage() {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) {
@@ -552,43 +594,24 @@ public class MPRView extends JPanel {
         for (int i = 0; i < pts.size() - 1; i++) {
             double[] p1 = pts.get(i), p2 = pts.get(i + 1);
             double d = Math.sqrt(Math.pow(p2[0] - p1[0], 2) + Math.pow(p2[1] - p1[1], 2) + Math.pow(p2[2] - p1[2], 2));
+            if (d < 1e-6) {
+                continue;
+            }
             if (currentDist + d >= targetDist || i == pts.size() - 2) {
-                double t = (targetDist - currentDist) / (d < 0.0001 ? 1 : d);
+                double t = Math.max(0.0, Math.min(1.0, (targetDist - currentDist) / d));
                 pos = new double[] { p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t,
                         p1[2] + (p2[2] - p1[2]) * t };
-                tangent = new double[] { (p2[0] - p1[0]) / (d < 0.0001 ? 1 : d),
-                        (p2[1] - p1[1]) / (d < 0.0001 ? 1 : d), (p2[2] - p1[2]) / (d < 0.0001 ? 1 : d) };
+                tangent = new double[] { (p2[0] - p1[0]) / d,
+                        (p2[1] - p1[1]) / d, (p2[2] - p1[2]) / d };
                 break;
             }
             currentDist += d;
         }
 
-        // 接線に垂直な断面 (Transverse) をサンプリング
-        double[] vUp = controller.getVA();
-        double[] vSide = {
-                tangent[1] * vUp[2] - tangent[2] * vUp[1],
-                tangent[2] * vUp[0] - tangent[0] * vUp[2],
-                tangent[0] * vUp[1] - tangent[1] * vUp[0]
-        };
-        double[] vOrtho = {
-                vSide[1] * tangent[2] - vSide[2] * tangent[1],
-                vSide[2] * tangent[0] - vSide[0] * tangent[2],
-                vSide[0] * tangent[1] - vSide[1] * tangent[0]
-        };
-
-        // 正規化
-        double lenS = Math.sqrt(vSide[0] * vSide[0] + vSide[1] * vSide[1] + vSide[2] * vSide[2]);
-        if (lenS > 0) {
-            vSide[0] /= lenS;
-            vSide[1] /= lenS;
-            vSide[2] /= lenS;
-        }
-        double lenO = Math.sqrt(vOrtho[0] * vOrtho[0] + vOrtho[1] * vOrtho[1] + vOrtho[2] * vOrtho[2]);
-        if (lenO > 0) {
-            vOrtho[0] /= lenO;
-            vOrtho[1] /= lenO;
-            vOrtho[2] /= lenO;
-        }
+        // 接線に垂直な断面 (Transverse) を正規直交フレームでサンプリング
+        double[][] frame = computeOrthonormalFrame(tangent);
+        double[] vSide = frame[0];
+        double[] vOrtho = frame[1];
 
         float wl = controller.getWindowLevel(), ww = controller.getWindowWidth();
         float factor = 255.0f / (ww < 1 ? 1 : ww), low = wl - (ww / 2f);
@@ -653,13 +676,25 @@ public class MPRView extends JPanel {
             totalLen += d;
         }
 
+        if (totalLen < 1e-3) {
+            Graphics2D g = image.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(Color.BLACK);
+            g.fillRect(0, 0, w, h);
+            g.setColor(new Color(255, 200, 0));
+            g.setFont(new Font("SansSerif", Font.BOLD, 16));
+            String msg = com.oculus.jj.utils.LanguageManager.get("mpr.hint.curved",
+                    "Click on any slice view to add curve points (2+ points generate Curved MPR)");
+            FontMetrics fm = g.getFontMetrics();
+            g.drawString(msg, Math.max(8, w / 2 - fm.stringWidth(msg) / 2), h / 2);
+            g.dispose();
+            return;
+        }
+
         float wl = controller.getWindowLevel(), ww = controller.getWindowWidth();
         float factor = 255.0f / (ww < 1 ? 1 : ww), low = wl - (ww / 2f);
         int[] pixels = ((java.awt.image.DataBufferInt) image.getRaster().getDataBuffer()).getData();
 
-        // 垂直方向は Axial Normal (vA) 方向にサンプリング (-100mm to +100mm)
-        // 改善: vUpを現在の曲線の接線と垂直なベクトルとして計算する（より正確な断面）
-        double[] vUp = controller.getVA();
         double vRange_mm = 200.0;
 
         for (int x = 0; x < w; x++) {
@@ -667,11 +702,15 @@ public class MPRView extends JPanel {
             double targetDist = (x / (double) w) * totalLen;
             double currentDist = 0;
             double[] pos = pts.get(0);
-            double[] tangent = { 0, 0, 1 }; // デフォルト
+            double[] tangent = { 0, 0, 1 };
 
             for (int i = 0; i < segmentLens.length; i++) {
-                if (currentDist + segmentLens[i] >= targetDist || i == segmentLens.length - 1) {
-                    double t = (targetDist - currentDist) / segmentLens[i];
+                double segLen = segmentLens[i];
+                if (segLen < 1e-6) {
+                    continue;
+                }
+                if (currentDist + segLen >= targetDist || i == segmentLens.length - 1) {
+                    double t = Math.max(0.0, Math.min(1.0, (targetDist - currentDist) / segLen));
                     double[] p1 = pts.get(i), p2 = pts.get(i + 1);
                     pos = new double[] {
                             p1[0] + (p2[0] - p1[0]) * t,
@@ -679,35 +718,17 @@ public class MPRView extends JPanel {
                             p1[2] + (p2[2] - p1[2]) * t
                     };
                     tangent = new double[] {
-                            (p2[0] - p1[0]) / segmentLens[i],
-                            (p2[1] - p1[1]) / segmentLens[i],
-                            (p2[2] - p1[2]) / segmentLens[i]
+                            (p2[0] - p1[0]) / segLen,
+                            (p2[1] - p1[1]) / segLen,
+                            (p2[2] - p1[2]) / segLen
                     };
                     break;
                 }
-                currentDist += segmentLens[i];
+                currentDist += segLen;
             }
 
-            // 接線とvAから垂直ベクトルを再計算 (外積)
-            double[] vSide = {
-                    tangent[1] * vUp[2] - tangent[2] * vUp[1],
-                    tangent[2] * vUp[0] - tangent[0] * vUp[2],
-                    tangent[0] * vUp[1] - tangent[1] * vUp[0]
-            };
-            // 垂直ベクトル (Normal to tangent and side)
-            double[] vOrtho = {
-                    vSide[1] * tangent[2] - vSide[2] * tangent[1],
-                    vSide[2] * tangent[0] - vSide[0] * tangent[2],
-                    vSide[0] * tangent[1] - vSide[1] * tangent[0]
-            };
-            double lenO = Math.sqrt(vOrtho[0] * vOrtho[0] + vOrtho[1] * vOrtho[1] + vOrtho[2] * vOrtho[2]);
-            if (lenO > 0.001) {
-                vOrtho[0] /= lenO;
-                vOrtho[1] /= lenO;
-                vOrtho[2] /= lenO;
-            } else {
-                vOrtho = vUp;
-            }
+            // 退化しない正規直交フレームから垂直サンプリング軸を取得
+            double[] vOrtho = computeOrthonormalFrame(tangent)[1];
 
             for (int y = 0; y < h; y++) {
                 double offset = ((y / (double) h) - 0.5) * vRange_mm;

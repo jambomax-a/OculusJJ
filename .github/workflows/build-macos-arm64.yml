@@ -17,10 +17,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Temurin JDK 21 (arm64)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -39,13 +39,13 @@ jobs:
           chmod +x gradlew scripts/build-macos-arm64.sh
 
       - name: Run unit tests and collect JARs
-        run: ./gradlew test distMacCopyJARs
+        run: ./gradlew --no-daemon --stacktrace test distMacCopyJARs
 
       - name: Build macOS ARM64 .dmg and .zip
         run: ./scripts/build-macos-arm64.sh "${{ inputs.version || '0.8.5' }}" build/distributions
 
       - name: Upload test archives
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: OculusJJ-macos-arm64
           path: |
