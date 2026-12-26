@@ -569,10 +569,12 @@ public class GLViewer3D extends AWTGLCanvas {
             "uniform vec3 uOffset;\n" +
             "uniform vec3 lightDir;\n" +
             "uniform vec3 clipMin, clipMax;\n" +
+            "uniform int uPerspective;\n" +
+            "uniform vec3 uOrthoRayDir;\n" +
             "void main(){\n" +
             // isoThreshold < -9999.0 はデバッグテスト: ジオメトリが描画されているか確認 (黄色出力)
             "  if(isoThreshold < -9999.0){ FragColor=vec4(1.0,1.0,0.0,1.0); return; }\n" +
-            "  vec3 ray=normalize(vTex-vCam);\n" +
+            "  vec3 ray=(uPerspective!=0)?normalize(vTex-vCam):normalize(uOrthoRayDir);\n" +
             "  vec3 pos=vTex+uOffset;\n" +
             "  vec4 acc=vec4(0);\n" +
             "  float maxV=0;\n" +
@@ -949,6 +951,19 @@ public class GLViewer3D extends AWTGLCanvas {
         float vCamY = cy + 0.5f;
         float vCamZ = cz + 0.5f;
         GL33.glUniform3f(GL33.glGetUniformLocation(shaderProgram, "uCamPos"), vCamX, vCamY, vCamZ);
+
+        // 正射影時の平行レイ方向 (CPURaycastRenderer と完全一致)
+        float odx = -rot[2] / voxScaleX;
+        float ody = -rot[6] / voxScaleY;
+        float odz = -rot[10] / voxScaleZ;
+        float olen = (float) Math.sqrt(odx * odx + ody * ody + odz * odz);
+        if (olen > 0) {
+            odx /= olen;
+            ody /= olen;
+            odz /= olen;
+        }
+        u1i("uPerspective", isPerspective ? 1 : 0);
+        u3f("uOrthoRayDir", odx, ody, odz);
 
         u1f("stepSize", stepSize);
         u1i("useShading", useShading);
