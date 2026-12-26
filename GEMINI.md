@@ -40,7 +40,7 @@
   - `org.weasis.core:weasis-core-img:4.12.2` + OpenCVネイティブライブラリ（`opencv_java`）による圧縮DICOM高速デコード
   - `org.jmdns:jmdns:3.6.1` — Bonjour / Zeroconf (`_dicom._tcp.local.`) によるローカルネットワーク上のDICOMノード自動探索
 - **3D / GPU レンダリング**:
-  - **LWJGL 3.2.3** (`lwjgl`, `lwjgl-opengl`, `lwjgl-glfw`, `lwjgl-jawt`) + `lwjgl3-awt:0.1.8` (`AWTGLCanvas`)
+  - **LWJGL 3.4.2** (`lwjgl`, `lwjgl-opengl`, `lwjgl-glfw`, `lwjgl-jawt`) + `lwjgl3-awt:0.2.5` (`AWTGLCanvas`)
   - OpenGL 3.3 GLSLシェーダーによるハードウェアボリュームレンダリング（GPU非対応環境向けに `CPURaycastRenderer` フォールバックあり）
 - **データベース**: SQLite (`org.xerial:sqlite-jdbc:3.44.1.0`) — ORM（Hibernate等）は使わず、直接SQL/JDBCとモデルクラスで管理
 - **設定・シリアライズ・AI通信**:
@@ -97,7 +97,7 @@ Horos (Objective-C) のクラス構造・メソッド名を可能な限り対応
 | **3Dビューワーコントローラ** | `VRController.mm`<br>`MIPController.m` | **`ui/Viewer3DController.java`** | 3D表示ウィンドウ管理、ツールバー、GPU/CPU切替、VRAM警告、3D Analysisダイアログ。 |
 | **OpenGL 3Dレンダラー** | `VRView.mm` (VTK) | **`ui/GLViewer3D.java`** | **VTKを使わずLWJGL 3 (OpenGL 3.3) で独自実装**。3Dテクスチャ＋GLSLレイマーチングによる **VR / MIP / Isosurface** 描画、Phong照明、16-bit `TransferFunction`、Orientation Cube、ステレオ表示、Mipmap・VRAM常駐最適化。 |
 | CPUフォールバック3D | — | `ui/CPURaycastRenderer.java` | OpenGLコンテキスト作成失敗時等に自動で切り替わる純Javaマルチスレッドレイキャスター。 |
-| **直交MPR（多断面再構成）** | `MPRController.m`<br>`MPRView.m` | **`ui/MPRController.java`**<br>**`ui/MPRView.java`** | Axial / Coronal / Sagittal の3断面直交再構成、クロスヘア連動、Thick Slab（MIP/Mean/MinIP）。 |
+| **直交MPR（多断面再構成）** | `MPRController.m`<br>`MPRView.m` | **`ui/MPRController.java`**<br>**`ui/MPRView.java`** | Axial / Coronal / Sagittal の3断面直交再構成、クロスヘア連動、Thick Slab（MIP/Mean/MinIP）。`CURVED_MPR` モードでは左クリック／`Shift+クリック` で制御点追加、退化しない正規直交フレームで曲面再構成と横断サムネイル（A/B/C）をサンプリング。 |
 | **Curved MPR (CPR)** | `CPRController.m`<br>`CPRView.m` | **`ui/CPRController.java`**<br>`ui/CPRView.java`<br>`ui/CPROrthogonalView.java`<br>`ui/CPRTransverseView.java` | 血管や消化管などに沿った曲面再構成（パス描画、Stretched/Straightened CPR、直交断面表示）。 |
 | **3D領域成長・セグメンテーション** | `ITKSegmentation3D.mm` | **`model/SegmentationEngine.java`** | ITKに依存せず純Javaで実装した3D Region Growing（Threshold区間 / Neighborhood / Confidence倍率）＋平滑化＋HU値書き換え（Set Pixel Values）＋2Dビューへの半透明オーバーレイ連動。 |
 

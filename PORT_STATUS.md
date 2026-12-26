@@ -1,9 +1,15 @@
 # OculusJJ HOROS Java Port - 実装状況サマリー
 
-> **更新日:** 2026-12-26 (v0.8.5: LWJGL 3.4.2・3D 正射影レイ GPU/CPU 一致・3D i18n) | **最終ビルド:** BUILD SUCCESSFUL (dcm4che-core 5.34.1)
+> **更新日:** 2026-12-26 (MPR/Curved MPR 修正・macOS ARM64 テストビルドワークフロー追加) | **最終ビルド:** BUILD SUCCESSFUL (dcm4che-core 5.34.1)
 > **Javaソースファイル数:** 128 Javaファイル（本体109 + OpenCVブリッジ19）
 > **HOROS-20240407参照ソース:** 337 .m, 1088 .h, 205 .mm (Objective-C/Cocoa)
-> **依存関係:** dcm4che-core 5.34.1 / LWJGL 3.2.3 / SQLite JDBC 3.44.1
+> **依存関係:** dcm4che-core 5.34.1 / LWJGL 3.4.2 / SQLite JDBC 3.44.1
+
+## [2026-12-26 更新2] — MPR / Curved MPR 修正・macOS ARM64 テストビルドワークフロー
+
+- `MPRController.java` / `messages_ja.properties` / `messages_en.properties`: MPR ツールバーの未定義ドット区切りキー 12 件（`mpr.toolbar.*` / `mpr.label.*` / `tt.mpr.*`）をアンダースコアキー（`mpr_toolbar_*` / `mpr_label_*` / `tt_mpr_*`）へ修正。`Reset All` → `すべてリセット`、`Clear Curve` → `カーブ消去` に翻訳し、未定義だった `mpr.mode.3dCurved` / `mpr.hint.curved` を日英両方に追加（`Orthogonal View` / `3D View` / `Curved View` は維持）。
+- `MPRView.java` / `MPRController.java`: Curved MPR (`CURVED_MPR`) で `Shift + 左クリック` に加え、ハンドル以外の背景左クリックでも曲線ポイントを追加できるよう修正。接線に対して退化しない正規直交フレーム `computeOrthonormalFrame()` を導入し、Sagittal / Coronal 上で Z 方向に沿う曲線やゼロ長セグメントによる破損・NaN を防止。`addCurvePoint()` / `clearCurvePoints()` で `updateAllViews(true)` を明示呼び出しして即座に Curved ビューと横断サムネイル（A/B/C）を更新。
+- `build.gradle.kts` / `scripts/build-macos-arm64.sh` / `.github/workflows/build-macos-arm64.yml`: Apple Silicon (macOS ARM64) 向けの `distMacCopyJARs` タスクと手動実行（`workflow_dispatch`）の GitHub Actions ワークフローを追加。`jlink` (Java 21 最小 JRE・DICOMweb/HTTPS モジュール含む) + `jpackage` + ad-hoc 署名で `.dmg` / `.zip` テスト配布物を生成（Node.js 24 対応の `actions/checkout@v5` / `actions/setup-java@v5` / `actions/upload-artifact@v6`、macOS Bash 3.2 対応、`hdiutil create` リトライ付き）。
 
 ## [2026-12-26 更新] — v0.8.5 LWJGL 3.4.2・3D 正射影レイ GPU/CPU 一致・3D i18n
 
@@ -137,7 +143,7 @@
 | **P2: メニューアクション配線** | ✅ **完了** | File/View/Tools/Analysis全アクション接続済み。Navigator Panel（スライストリップ）/ 3D Position Panel も実装済 |
 | **P3: ツールバー** | ✅ **完了** | Search/ModalityFilter/TimeInterval/Subtraction/Status Display 全実装 |
 | **P4: 画像処理・分析** | ✅ **完了** | Shutter tool/Movie再生/PACS Query Settings✅。Brush Morphological ops(Dilate/Erode)、Fusion Blending配線、Report生成 全実装 |
-| **P5: GPU/Optimization** | ✅ **完了** | LWJGL 3.2.3: MIP/VR(レイマーチ)/Isosurface 3モード・Transfer Function・Phong照明・ステレオ・CPUフォールバック。VRAM最適化（Mipmap＋VRAM検出・HOROS準拠警告）＋分析（Grow Region 領域成長3種・Set Pixel Values・2D連動オーバーレイ）実装済 |
+| **P5: GPU/Optimization** | ✅ **完了** | LWJGL 3.4.2: MIP/VR(レイマーチ)/Isosurface 3モード・Transfer Function・Phong照明・ステレオ・CPUフォールバック。VRAM最適化（Mipmap＋VRAM検出・HOROS準拠警告）＋分析（Grow Region 領域成長3種・Set Pixel Values・2D連動オーバーレイ）実装済 |
 
 ### 進捗率：約98.5%（122 Javaファイル中、DICOMパーサー基盤＋Navigator Model＋Navigator Window＋GPU Volume Rendering＋VRAM最適化＋2Dメニュー全項目(SUV/校正/融合/伝播)＋ツールバー Annotations Panel＋Key Image → DICOM SC出力＋分析(Grow Region/Set Pixel Values/2D連動)＋Export 連携3項目(crop/tiled/open-after)＋Hanging Protocols(解決/series割り当て/Comparative/統一タイルリング) 完了）
 
