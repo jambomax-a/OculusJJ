@@ -1471,11 +1471,10 @@ public class GLViewer3D extends AWTGLCanvas {
         try {
             render(); // AWTの再描画要求（サイズ変更や露出時）に応じて即座にOpenGL描画を行う
         } catch (Throwable t) {
-            if (isPixelFormatError(t) || engineMode == ENGINE_CPU) {
+            if (isPixelFormatError(t) || engineMode == ENGINE_CPU || engineMode == ENGINE_GPU) {
                 if (engineMode == ENGINE_GPU && !gpuContextFailed) {
                     gpuContextFailed = true;
-                    // System.err.println("GLViewer3D: OpenGL context creation failed. Switching to
-                    // CPU renderer.");
+                    System.err.println("GLViewer3D: OpenGL rendering failed. Switching to CPU renderer.");
                     t.printStackTrace();
                     if (gpuContextFailureHandler != null) {
                         try {
@@ -1484,6 +1483,8 @@ public class GLViewer3D extends AWTGLCanvas {
                             callbackError.printStackTrace();
                         }
                     }
+                } else if (engineMode == ENGINE_CPU) {
+                    t.printStackTrace();
                 }
                 setEngine(ENGINE_CPU);
                 paintCpu(g);
@@ -1507,7 +1508,13 @@ public class GLViewer3D extends AWTGLCanvas {
 
         BufferedImage image = cpuImage;
         if (image != null) {
-            g.drawImage(image, 0, 0, null);
+            if (g instanceof Graphics2D g2d) {
+                g2d.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                        java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g2d.drawImage(image, 0, 0, width, height, null);
+            } else {
+                g.drawImage(image, 0, 0, width, height, null);
+            }
         } else {
             g.setColor(Color.WHITE);
             int cx = Math.max(20, width / 2 - 150);

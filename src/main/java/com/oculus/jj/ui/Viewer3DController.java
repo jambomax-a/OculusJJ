@@ -864,13 +864,17 @@ public class Viewer3DController extends JFrame {
             setLoadingStatus(null);
         }
         if (glViewer != null) {
-            glViewer.setVisible(true);
-            try {
-                mainContainer.setComponentZOrder(glViewer, 0);
-            } catch (Throwable t) {
-                // ignore Z-order mixing exceptions
+            if ("VIEW".equals(viewName)) {
+                glViewer.setVisible(true);
+                try {
+                    mainContainer.setComponentZOrder(glViewer, 0);
+                } catch (Throwable t) {
+                    // ignore Z-order mixing exceptions
+                }
+                glViewer.requestFocus();
+            } else {
+                glViewer.setVisible(false);
             }
-            glViewer.requestFocus();
         }
         if (mainContainer != null) {
             mainContainer.revalidate();
@@ -975,7 +979,7 @@ public class Viewer3DController extends JFrame {
 
         // 1. Mouse button function
         JPanel contentMouse = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 2));
-        JPanel groupMouse = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr.group.mouse"), contentMouse);
+        JPanel groupMouse = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr_group_mouse"), contentMouse);
         ButtonGroup bgTools = new ButtonGroup();
 
         // 左クリック時の動作を切り替えるボタンのみに絞る
@@ -1171,11 +1175,11 @@ public class Viewer3DController extends JFrame {
 
         JPanel pnlMid = new JPanel(new GridLayout(2, 1, 2, 2));
         pnlMid.setOpaque(false);
-        JButton btn8 = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.8bit"));
+        JButton btn8 = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_8bit"));
         btn8.setFont(new Font("SansSerif", Font.BOLD, 9));
         btn8.setMargin(new Insets(1, 4, 1, 4));
         btn8.setFocusable(false);
-        JButton btn16 = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.16bit"));
+        JButton btn16 = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_16bit"));
         btn16.setFont(new Font("SansSerif", Font.BOLD, 9));
         btn16.setMargin(new Insets(1, 4, 1, 4));
         btn16.setFocusable(false);
@@ -1183,7 +1187,7 @@ public class Viewer3DController extends JFrame {
         pnlMid.add(btn16);
         contentWLWW.add(pnlMid);
 
-        JButton btnPresets = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.presets"));
+        JButton btnPresets = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_presets"));
         btnPresets.setFont(new Font("SansSerif", Font.PLAIN, 10));
         btnPresets.setMargin(new Insets(4, 4, 4, 4));
         btnPresets.setFocusable(false);
@@ -1262,7 +1266,7 @@ public class Viewer3DController extends JFrame {
 
         // 3. Level of Detail & Engine & Crop & Orientation
         JPanel contentLOD = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        JPanel groupLOD = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr.group.lod"), contentLOD);
+        JPanel groupLOD = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr_group_lod"), contentLOD);
 
         JPanel pnlSlider = new JPanel(new BorderLayout());
         pnlSlider.setOpaque(false);
@@ -1293,7 +1297,7 @@ public class Viewer3DController extends JFrame {
         pnlSlider.add(pnlSliderLabels, BorderLayout.SOUTH);
         contentLOD.add(pnlSlider);
 
-        JButton btnBest = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.bestRendering"));
+        JButton btnBest = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_bestRendering"));
         btnBest.setFont(new Font("SansSerif", Font.BOLD, 10));
         btnBest.setMargin(new Insets(4, 4, 4, 4));
         btnBest.setFocusable(false);
@@ -1339,7 +1343,7 @@ public class Viewer3DController extends JFrame {
         pnlEngine.add(rbGPU);
         contentLOD.add(pnlEngine);
 
-        JToggleButton tglCrop = new JToggleButton(com.oculus.jj.utils.LanguageManager.get("vr.cropBox"));
+        JToggleButton tglCrop = new JToggleButton(com.oculus.jj.utils.LanguageManager.get("vr_cropBox"));
         tglCrop.setFont(new Font("SansSerif", Font.PLAIN, 10));
         tglCrop.setMargin(new Insets(4, 4, 4, 4));
         tglCrop.setFocusable(false);
@@ -1349,7 +1353,7 @@ public class Viewer3DController extends JFrame {
         });
         contentLOD.add(tglCrop);
 
-        JButton btnOrient = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.orientation"));
+        JButton btnOrient = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_orientation"));
         btnOrient.setFont(new Font("SansSerif", Font.PLAIN, 10));
         btnOrient.setMargin(new Insets(4, 4, 4, 4));
         btnOrient.setFocusable(false);
@@ -1390,10 +1394,10 @@ public class Viewer3DController extends JFrame {
 
         // 4. Shading
         JPanel contentShading = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        JPanel groupShading = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr.group.shading"),
+        JPanel groupShading = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr_group_shading"),
                 contentShading);
 
-        JCheckBox chkShading = new JCheckBox(com.oculus.jj.utils.LanguageManager.get("vr.shading"),
+        JCheckBox chkShading = new JCheckBox(com.oculus.jj.utils.LanguageManager.get("vr_shading"),
             com.oculus.jj.config.AppPreferences.is3DShadingEnabled());
         chkShading.setFont(new Font("SansSerif", Font.PLAIN, 10));
         chkShading.setOpaque(false);
@@ -1414,7 +1418,7 @@ public class Viewer3DController extends JFrame {
         });
         contentShading.add(chkShading);
 
-        JButton btnEditShading = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.edit"));
+        JButton btnEditShading = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_edit"));
         btnEditShading.setFont(new Font("SansSerif", Font.PLAIN, 10));
         btnEditShading.setMargin(new Insets(2, 4, 2, 4));
         btnEditShading.setFocusable(false);
@@ -1427,7 +1431,7 @@ public class Viewer3DController extends JFrame {
         vrToolbar.add(groupShading);
         // HOROS-20240407準拠: Stereo mode toggle
         JPanel contentStereo = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 2));
-        JCheckBox stereoCheck = new JCheckBox(com.oculus.jj.utils.LanguageManager.get("vr.stereo"));
+        JCheckBox stereoCheck = new JCheckBox(com.oculus.jj.utils.LanguageManager.get("vr_stereo"));
         stereoCheck.setFont(new Font("SansSerif", Font.PLAIN, 10));
         stereoCheck.setFocusable(false);
         stereoCheck.addActionListener(e -> {
@@ -1439,21 +1443,21 @@ public class Viewer3DController extends JFrame {
             repaint();
         });
         contentStereo.add(stereoCheck);
-        JPanel groupStereo = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr.group.stereo"),
+        JPanel groupStereo = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr_group_stereo"),
                 contentStereo);
         vrToolbar.add(groupStereo);
 
         // 5. Perspective & Filters
         JPanel contentPersp = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        JPanel groupPersp = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr.group.persp"), contentPersp);
+        JPanel groupPersp = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr_group_persp"), contentPersp);
 
         JPanel pnlPerspRadios = new JPanel(new GridLayout(3, 1));
         pnlPerspRadios.setOpaque(false);
-        JRadioButton rbParallel = new JRadioButton(LanguageManager.get("vr.perspective.parallel"), true);
+        JRadioButton rbParallel = new JRadioButton(LanguageManager.get("vr_perspective_parallel"), true);
         rbParallel.setFont(new Font("SansSerif", Font.PLAIN, 9));
         rbParallel.setOpaque(false);
         rbParallel.setFocusable(false);
-        JRadioButton rbPersp = new JRadioButton(LanguageManager.get("vr.perspective.perspective"), false);
+        JRadioButton rbPersp = new JRadioButton(LanguageManager.get("vr_perspective_perspective"), false);
         rbPersp.setFont(new Font("SansSerif", Font.PLAIN, 9));
         rbPersp.setOpaque(false);
         rbPersp.setFocusable(false);
@@ -1485,15 +1489,15 @@ public class Viewer3DController extends JFrame {
 
         JPanel pnlFilter = new JPanel(new BorderLayout());
         pnlFilter.setOpaque(false);
-        JLabel lblFilter = new JLabel(LanguageManager.get("vr.filter.label"), JLabel.LEFT);
+        JLabel lblFilter = new JLabel(LanguageManager.get("vr_filter_label"), JLabel.LEFT);
         lblFilter.setFont(new Font("SansSerif", Font.BOLD, 8));
         pnlFilter.add(lblFilter, BorderLayout.NORTH);
 
         JComboBox<String> cbFilter = new JComboBox<>(new String[] {
-                LanguageManager.get("vr.filter.preset"),
-                LanguageManager.get("vr.filter.smooth5"),
-                LanguageManager.get("vr.filter.blur3"),
-                LanguageManager.get("vr.filter.blur5"),
+                LanguageManager.get("vr_filter_preset"),
+                LanguageManager.get("vr_filter_smooth5"),
+                LanguageManager.get("vr_filter_blur3"),
+                LanguageManager.get("vr_filter_blur5"),
                 "Bone Filter 3x3",
                 "Edge 3x3",
                 "Emboss",
@@ -1525,16 +1529,16 @@ public class Viewer3DController extends JFrame {
 
         // 6. Export & Tools (Originally hidden behind double-arrow in macOS Horos)
         JPanel contentTools = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 2));
-        JPanel groupTools = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr.group.tools"), contentTools);
+        JPanel groupTools = createToolbarGroup(com.oculus.jj.utils.LanguageManager.get("vr_group_tools"), contentTools);
 
-        JButton btnClipping = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.clipping"));
+        JButton btnClipping = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_clipping"));
         btnClipping.setFont(new Font("SansSerif", Font.PLAIN, 10));
         btnClipping.setMargin(new Insets(2, 4, 2, 4));
         btnClipping.setFocusable(false);
         btnClipping.addActionListener(e -> showClippingDialog());
         contentTools.add(btnClipping);
         // HOROS-20240407準拠: Fusion/Blending toggle (Horos 2DBlending)
-        JButton btnFusion = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.fusion"));
+        JButton btnFusion = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_fusion"));
         btnFusion.setFont(new Font("SansSerif", Font.PLAIN, 10));
         btnFusion.setMargin(new Insets(2, 4, 2, 4));
         btnFusion.setFocusable(false);
@@ -1554,7 +1558,7 @@ public class Viewer3DController extends JFrame {
         contentTools.add(btnAnalysis);
 
         // HOROS-20240407準拠: ROI Manager (ROIManager.pdf)
-        JButton btnROIManager = new JButton(com.oculus.jj.utils.LanguageManager.get("vr.roiManager"));
+        JButton btnROIManager = new JButton(com.oculus.jj.utils.LanguageManager.get("vr_roiManager"));
         btnROIManager.setFont(new Font("SansSerif", Font.PLAIN, 10));
         btnROIManager.setMargin(new Insets(2, 4, 2, 4));
         btnROIManager.setFocusable(false);
